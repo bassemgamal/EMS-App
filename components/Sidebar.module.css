@@ -1,0 +1,108 @@
+.sidebar {
+    width: 16.25rem;
+    height: 100vh;
+    background: var(--bg-card);
+    /* Uses theme variable */
+    border-left: 1px solid var(--border-color);
+    /* Uses theme variable */
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: 100;
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    overflow: hidden;
+}
+
+.collapsed {
+    width: 5rem;
+}
+
+.logo {
+    padding: 1.5rem;
+    color: var(--primary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 5rem;
+}
+
+.logo h1 {
+    font-size: 1.2rem;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.toggleBtn {
+    background: var(--bg-main);
+    /* Uses theme variable */
+    color: var(--primary);
+    width: 2rem;
+    height: 2rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    font-weight: bold;
+    transition: var(--transition);
+    border: 1px solid var(--border-color);
+}
+
+.toggleBtn:hover {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
+.nav {
+    flex: 1;
+    padding: 0 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.navItem {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    font-weight: 500;
+    transition: var(--transition);
+    white-space: nowrap;
+}
+
+.navItem:hover {
+    background: var(--bg-main);
+    color: var(--primary);
+    transform: translateX(-4px);
+}
+
+.active {
+    background: rgba(37, 99, 235, 0.1);
+    /* Could use a variable, but this transparency usually works on both */
+    color: var(--primary);
+}
+
+.icon {
+    margin-left: 0.75rem;
+    font-size: 1.25rem;
+    min-width: 24px;
+    display: flex;
+    justify-content: center;
+}
+
+.name {
+    font-size: 0.9375rem;
+    opacity: 1;
+    transition: opacity 0.25s ease;
+}
+
+.collapsed .name {
+    opacity: 0;
+    pointer-events: none;
+}
