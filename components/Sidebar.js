@@ -14,7 +14,6 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
         { name: 'بيانات الوظيفة', path: '/job-details', icon: '💼' },
         { name: 'تقييم الأداء', path: '/performance', icon: '📈' },
         { name: 'المكافآت والجزاءات', path: '/rewards', icon: '🏆' },
-        { name: 'الإجراءات القانونية', path: '/actions', icon: '⚖️' },
         { name: 'المؤهلات العلمية', path: '/qualifications', icon: '🎓' },
         { name: 'الدورات التدريبية', path: '/courses', icon: '📚' },
         { name: 'الحالة الوظيفية', path: '/transfers', icon: '↔️' },
