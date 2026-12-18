@@ -8,178 +8,353 @@ import Card from '@/components/Card';
 import FormField from '@/components/FormField';
 import styles from './page.module.css';
 
-const GOVERNORATES = [
-    'القاهرة', 'الجيزة', 'الإسكندرية', 'الدقهلية', 'الشرقية', 'المنوفية', 'القليوبية', 'البحيرة', 'الغربية', 'بور سعيد', 'دمياط', 'الإسماعيلية', 'السويس', 'كفر الشيخ', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج', 'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'الوادي الجديد', 'مطروح', 'شمال سيناء', 'جنوب سيناء'
-];
+const API = 'http://localhost:5001';
+
+const TIME_BOUND_STATUSES = ['ندب', 'إعارة'];
 
 export default function TransfersPage() {
     const { activeEmployee } = useEmployee();
     const { hasRole } = useAuth();
     const [records, setRecords] = useState([]);
+    const [statusOptions, setStatusOptions] = useState([]);
+    const [workplaceOptions, setWorkplaceOptions] = useState([]);
+    const [externalWorkplaceOptions, setExternalWorkplaceOptions] = useState([]);
+    const [transferDestinationOptions, setTransferDestinationOptions] = useState([]);
+    const [transferGovernorateOptions, setTransferGovernorateOptions] = useState([]);
+    const [transferRegionOptions, setTransferRegionOptions] = useState([]);
+    const [loanWorkplaceOptions, setLoanWorkplaceOptions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [hasFinalRecord, setHasFinalRecord] = useState(false);
 
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
     const canDelete = hasRole(['ADMIN']);
 
-    // Form states for each section
-    const [transferData, setTransferData] = useState({
-        decision_number: '', transfer_date: '', to_workplace: '', governorate: 'القاهرة', region: '', decision_execution_date: ''
-    });
-    const [secondmentData, setSecondmentData] = useState({
-        decision_number: '', transfer_date: '', to_workplace: ''
-    });
-    const [delegationData, setDelegationData] = useState({
-        decision_number: '', transfer_date: '', delegation_type: 'داخلي', delegation_duration: '', to_workplace: ''
+    const [formData, setFormData] = useState({
+        transfer_type: '', decision_number: '', transfer_date: '', to_workplace: '',
+        governorate: 'القاهرة', region: '', decision_execution_date: '', end_date: '',
+        delegation_type: 'داخلي', delegation_duration: ''
     });
 
     const fetchRecords = async () => {
         if (!activeEmployee) return;
         setLoading(true);
         try {
-            const res = await apiFetch(`http://localhost:5001/api/details/${activeEmployee.employee_id}/transfers`);
+            const res = await apiFetch(`${API}/api/details/${activeEmployee.employee_id}/transfers`);
             const data = await res.json();
-            setRecords(Array.isArray(data) ? data : []);
+            const recordsData = Array.isArray(data) ? data : [];
+            setRecords(recordsData);
+            const finalTypes = ['متوفي', 'انتهاء الخدمة للاستقالة', 'انتهاء الخدمة للعجز المرضي', 'معاش'];
+            setHasFinalRecord(recordsData.some((r) => finalTypes.includes(r.transfer_type)));
         } catch (error) { console.error('Fetch failed:', error); } finally { setLoading(false); }
     };
 
-    useEffect(() => { fetchRecords(); }, [activeEmployee]);
+    useEffect(() => {
+        fetchRecords();
+        apiFetch(`${API}/api/reference-data/values?category=functional_status`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setStatusOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load status options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=transfer_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setWorkplaceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load internal delegation workplace options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=external_delegation_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setExternalWorkplaceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load external delegation workplace options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=transfer_destination`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setTransferDestinationOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load transfer destination options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=transfer_governorate`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setTransferGovernorateOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load transfer governorate options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=transfer_region`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setTransferRegionOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load transfer region options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=loan_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setLoanWorkplaceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load loan workplace options:', err));
+    }, [activeEmployee]);
 
-    const handleAdd = async (type, data, resetFn) => {
+    const handleChange = (key, value) => {
+        setFormData({ ...formData, [key]: value });
+    };
+
+    const resetForm = () => {
+        setFormData({
+            transfer_type: '', decision_number: '', transfer_date: '', to_workplace: '',
+            governorate: 'القاهرة', region: '', decision_execution_date: '', end_date: '',
+            delegation_type: 'داخلي', delegation_duration: ''
+        });
+    };
+
+    const validate = () => {
+        if (!formData.decision_number) { alert('رقم القرار مطلوب'); return false; }
+        if (!formData.transfer_date) { alert('تاريخ القرار مطلوب'); return false; }
+        if (!formData.transfer_type) { alert('نوع الحالة مطلوب'); return false; }
+
+        const isTimeBound = TIME_BOUND_STATUSES.includes(formData.transfer_type);
+
+        if (formData.transfer_type === 'نقل' && !formData.to_workplace) { alert('الجهة المنقول إليها مطلوبة'); return false; }
+        if (formData.transfer_type === 'إعارة' && !formData.to_workplace) { alert('الجهة المعار إليها مطلوبة'); return false; }
+        if (formData.transfer_type === 'ندب' && !formData.to_workplace) { alert('جهة الندب مطلوبة'); return false; }
+
+        if (isTimeBound && !formData.end_date) { alert('تاريخ الانتهاء مطلوب للحالات المؤقتة'); return false; }
+
+        if (formData.end_date && formData.transfer_date && new Date(formData.end_date) < new Date(formData.transfer_date)) {
+            alert('تاريخ الانتهاء يجب أن يكون بعد أو مساوٍ لتاريخ القرار');
+            return false;
+        }
+
+        return true;
+    };
+
+    const handleAdd = async (e) => {
+        e.preventDefault();
         if (!canEdit) return;
+        if (!validate()) return;
         setSaving(true);
         try {
-            const payload = { ...data, transfer_type: type };
-            const res = await apiFetch(`http://localhost:5001/api/details/${activeEmployee.employee_id}/transfers`, {
+            const payload = { ...formData, transfer_type: formData.transfer_type };
+            const res = await apiFetch(`${API}/api/details/${activeEmployee.employee_id}/transfers`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
             if (res.ok) {
-                resetFn();
+                resetForm();
                 fetchRecords();
             } else {
-                alert('فشل إضافة السجل');
+                const err = await res.json().catch(() => ({ message: 'فشل إضافة السجل' }));
+                alert(err.message || 'فشل إضافة السجل');
             }
-        } catch (error) { console.error('Save failed:', error); } finally { setSaving(false); }
+        } catch (error) { console.error('Save failed:', error); alert('فشل إضافة السجل'); } finally { setSaving(false); }
     };
 
     const handleDelete = async (id) => {
         if (!canDelete) return;
         if (!confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
         try {
-            const res = await apiFetch(`http://localhost:5001/api/details/transfers/${id}`, { method: 'DELETE' });
+            const res = await apiFetch(`${API}/api/details/transfers/${id}`, { method: 'DELETE' });
             if (res.ok) fetchRecords();
         } catch (error) { console.error('Delete failed:', error); }
     };
 
     if (!activeEmployee) return <div className={styles.container}><p>برجاء اختيار موظف أولاً من الصفحة الرئيسية.</p></div>;
 
-    const filteredRecords = (type) => records.filter(r => r.transfer_type === type);
+    const isTimeBound = TIME_BOUND_STATUSES.includes(formData.transfer_type);
 
-    const renderTable = (type, headers, renderRow) => (
-        <div className={styles.tableWrapper}>
-            <h4>{type === 'نقل' ? 'قرارات النقل السابقة' : type === 'إعارة' ? 'قرارات الإعارة السابقة' : 'قرارات الندب السابقة'}</h4>
-            <table className={styles.table}>
-                <thead>
-                    <tr>
-                        {headers.map(h => <th key={h}>{h}</th>)}
-                        {canDelete && <th>الإجراءات</th>}
-                    </tr>
-                </thead>
-                <tbody>
-                    {filteredRecords(type).length > 0 ? filteredRecords(type).map(r => (
-                        <tr key={r.transfer_id}>
-                            {renderRow(r)}
-                            {canDelete && <td><button onClick={() => handleDelete(r.transfer_id)} className={styles.delBtn}>حذف</button></td>}
-                        </tr>
-                    )) : (
-                        <tr><td colSpan={canDelete ? headers.length + 1 : headers.length} className={styles.noData}>لا يوجد سجلات</td></tr>
-                    )}
-                </tbody>
-            </table>
-        </div>
-    );
+    const detailLabel = (type) => {
+        switch (type) {
+            case 'نقل': return 'تاريخ التنفيذ';
+            case 'متوفي': return 'تاريخ الوفاة';
+            case 'معاش': return 'تاريخ الإحالة';
+            case 'انتهاء الخدمة للاستقالة': return 'تاريخ التنفيذ';
+            case 'انتهاء الخدمة للعجز المرضي': return 'تاريخ التنفيذ';
+            default: return '';
+        }
+    };
+
+    const formatDate = (date) => date ? new Date(date).toLocaleDateString('ar-EG') : 'N/A';
 
     return (
         <div className={styles.container}>
             <EmployeeHeader />
+            <Card title="الحالة الوظيفية" actions={
+                canEdit ? (
+                    <span className={styles.readonlyNote}></span>
+                ) : (
+                    <span className={styles.readonlyNote}>وضع العرض فقط</span>
+                )
+            }>
+                <form onSubmit={handleAdd} className={styles.formSection}>
+                    <div className={styles.grid}>
+                        <FormField
+                            disabled={!canEdit}
+                            label="رقم القرار"
+                            value={formData.decision_number}
+                            onChange={(e) => handleChange('decision_number', e.target.value)}
+                            required
+                        />
+                        <FormField
+                            disabled={!canEdit}
+                            label="تاريخ القرار"
+                            type="date"
+                            value={formData.transfer_date}
+                            onChange={(e) => handleChange('transfer_date', e.target.value)}
+                            required
+                        />
+                        <FormField
+                            disabled={!canEdit || !statusOptions.length}
+                            label="نوع الحالة"
+                            type="select"
+                            options={statusOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                            value={formData.transfer_type}
+                            onChange={(e) => { handleChange('transfer_type', e.target.value); }}
+                            required
+                        />
+                    </div>
 
-            <div className={styles.sectionsContainer}>
-                {/* 1. قسم النقل */}
-                <Card title="قسم النقل">
-                    <form onSubmit={(e) => { e.preventDefault(); handleAdd('نقل', transferData, () => setTransferData({ decision_number: '', transfer_date: '', to_workplace: '', governorate: 'القاهرة', region: '', decision_execution_date: '' })); }} className={styles.formSection}>
+                    {formData.transfer_type === 'نقل' && (
                         <div className={styles.grid}>
-                            <FormField disabled={!canEdit} label="رقم القرار" value={transferData.decision_number} onChange={(e) => setTransferData({ ...transferData, decision_number: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="تاريخ القرار" type="date" value={transferData.transfer_date} onChange={(e) => setTransferData({ ...transferData, transfer_date: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="الجهة المنقول لها" value={transferData.to_workplace} onChange={(e) => setTransferData({ ...transferData, to_workplace: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="المحافظة" type="select" options={GOVERNORATES.map(g => ({ label: g, value: g }))} value={transferData.governorate} onChange={(e) => setTransferData({ ...transferData, governorate: e.target.value })} />
-                            <FormField disabled={!canEdit} label="المنطقة" value={transferData.region} onChange={(e) => setTransferData({ ...transferData, region: e.target.value })} />
-                            <FormField disabled={!canEdit} label="تاريخ التنفيذ" type="date" value={transferData.decision_execution_date} onChange={(e) => setTransferData({ ...transferData, decision_execution_date: e.target.value })} />
+                            <FormField
+                                disabled={!canEdit}
+                                label="الجهة المنقول إليها"
+                                type="autocomplete"
+                                listId="transfer-destination-options"
+                                options={transferDestinationOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.to_workplace}
+                                onChange={(e) => handleChange('to_workplace', e.target.value)}
+                                required
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label="المحافظة"
+                                type="autocomplete"
+                                listId="transfer-governorate-options"
+                                options={transferGovernorateOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.governorate}
+                                onChange={(e) => handleChange('governorate', e.target.value)}
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label="المنطقة"
+                                type="autocomplete"
+                                listId="transfer-region-options"
+                                options={transferRegionOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.region}
+                                onChange={(e) => handleChange('region', e.target.value)}
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label={detailLabel('نقل')}
+                                type="date"
+                                value={formData.decision_execution_date}
+                                onChange={(e) => handleChange('decision_execution_date', e.target.value)}
+                            />
                         </div>
-                        {canEdit ? (
-                            <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإضافة...' : 'إضافة قرار نقل'}</button>
-                        ) : <p className={styles.readonlyNote}>وضع العرض فقط</p>}
-                    </form>
+                    )}
 
-                    {renderTable('نقل', ['رقم القرار', 'التاريخ', 'الجهة', 'المحافظة'], (r) => (
-                        <>
-                            <td>{r.decision_number}</td>
-                            <td>{r.transfer_date ? new Date(r.transfer_date).toLocaleDateString('ar-EG') : 'N/A'}</td>
-                            <td>{r.to_workplace}</td>
-                            <td>{r.governorate}</td>
-                        </>
-                    ))}
-                </Card>
-
-                {/* 2. قسم الإعارة */}
-                <Card title="قسم الإعارة">
-                    <form onSubmit={(e) => { e.preventDefault(); handleAdd('إعارة', secondmentData, () => setSecondmentData({ decision_number: '', transfer_date: '', to_workplace: '' })); }} className={styles.formSection}>
+                    {formData.transfer_type === 'ندب' && (
                         <div className={styles.grid}>
-                            <FormField disabled={!canEdit} label="رقم القرار" value={secondmentData.decision_number} onChange={(e) => setSecondmentData({ ...secondmentData, decision_number: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="تاريخ القرار" type="date" value={secondmentData.transfer_date} onChange={(e) => setSecondmentData({ ...secondmentData, transfer_date: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="الجهة المعار إليها" value={secondmentData.to_workplace} onChange={(e) => setSecondmentData({ ...secondmentData, to_workplace: e.target.value })} required />
+                            <FormField
+                                disabled={!canEdit}
+                                label="نوع الندب"
+                                type="select"
+                                options={[{ label: 'داخلي', value: 'داخلي' }, { label: 'خارجي', value: 'خارجي' }]}
+                                value={formData.delegation_type}
+                                onChange={(e) => {
+                                    setFormData({ ...formData, delegation_type: e.target.value, to_workplace: '' });
+                                }}
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label={`جهة الندب ${formData.delegation_type}`}
+                                type="autocomplete"
+                                listId={`delegation-workplace-${formData.delegation_type}`}
+                                options={(formData.delegation_type === 'خارجي' ? externalWorkplaceOptions : workplaceOptions)
+                                    .map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.to_workplace}
+                                onChange={(e) => handleChange('to_workplace', e.target.value)}
+                                required
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label="مدة الندب"
+                                value={formData.delegation_duration}
+                                onChange={(e) => handleChange('delegation_duration', e.target.value)}
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label="تاريخ الانتهاء"
+                                type="date"
+                                value={formData.end_date}
+                                onChange={(e) => handleChange('end_date', e.target.value)}
+                                required
+                            />
                         </div>
-                        {canEdit ? (
-                            <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإضافة...' : 'إضافة قرار إعارة'}</button>
-                        ) : <p className={styles.readonlyNote}>وضع العرض فقط</p>}
-                    </form>
+                    )}
 
-                    {renderTable('إعارة', ['رقم القرار', 'التاريخ', 'الجهة'], (r) => (
-                        <>
-                            <td>{r.decision_number}</td>
-                            <td>{r.transfer_date ? new Date(r.transfer_date).toLocaleDateString('ar-EG') : 'N/A'}</td>
-                            <td>{r.to_workplace}</td>
-                        </>
-                    ))}
-                </Card>
-
-                {/* 3. قسم الندب */}
-                <Card title="قسم الندب">
-                    <form onSubmit={(e) => { e.preventDefault(); handleAdd('ندب', delegationData, () => setDelegationData({ decision_number: '', transfer_date: '', delegation_type: 'داخلي', delegation_duration: '', to_workplace: '' })); }} className={styles.formSection}>
+                    {formData.transfer_type === 'إعارة' && (
                         <div className={styles.grid}>
-                            <FormField disabled={!canEdit} label="رقم القرار" value={delegationData.decision_number} onChange={(e) => setDelegationData({ ...delegationData, decision_number: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="تاريخ القرار" type="date" value={delegationData.transfer_date} onChange={(e) => setDelegationData({ ...delegationData, transfer_date: e.target.value })} required />
-                            <FormField disabled={!canEdit} label="نوع الندب" type="select" options={[{ label: 'داخلي', value: 'داخلي' }, { label: 'خارجي', value: 'خارجي' }]} value={delegationData.delegation_type} onChange={(e) => setDelegationData({ ...delegationData, delegation_type: e.target.value })} />
-                            <FormField disabled={!canEdit} label="مدة الندب" value={delegationData.delegation_duration} onChange={(e) => setDelegationData({ ...delegationData, delegation_duration: e.target.value })} />
-                            <FormField disabled={!canEdit} label="جهة الندب" value={delegationData.to_workplace} onChange={(e) => setDelegationData({ ...delegationData, to_workplace: e.target.value })} required />
+                            <FormField
+                                disabled={!canEdit}
+                                label="تاريخ الانتهاء"
+                                type="date"
+                                value={formData.end_date}
+                                onChange={(e) => handleChange('end_date', e.target.value)}
+                                required
+                            />
+                            <FormField
+                                disabled={!canEdit}
+                                label="الجهة المعار إليها"
+                                type="autocomplete"
+                                listId="loan-workplace-options"
+                                options={loanWorkplaceOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.to_workplace}
+                                onChange={(e) => handleChange('to_workplace', e.target.value)}
+                                required
+                            />
                         </div>
-                        {canEdit ? (
-                            <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإضافة...' : 'إضافة قرار ندب'}</button>
-                        ) : <p className={styles.readonlyNote}>وضع العرض فقط</p>}
-                    </form>
+                    )}
 
-                    {renderTable('ندب', ['رقم القرار', 'التاريخ', 'النوع', 'المدة', 'الجهة'], (r) => (
-                        <>
-                            <td>{r.decision_number}</td>
-                            <td>{r.transfer_date ? new Date(r.transfer_date).toLocaleDateString('ar-EG') : 'N/A'}</td>
-                            <td>{r.delegation_type}</td>
-                            <td>{r.delegation_duration}</td>
-                            <td>{r.to_workplace}</td>
-                        </>
-                    ))}
-                </Card>
-            </div>
+                    {(formData.transfer_type === 'متوفي' || formData.transfer_type === 'معاش' ||
+                      formData.transfer_type === 'انتهاء الخدمة للاستقالة' || formData.transfer_type === 'انتهاء الخدمة للعجز المرضي') && (
+                        <div className={styles.grid}>
+                            <FormField
+                                disabled={!canEdit}
+                                label={detailLabel(formData.transfer_type)}
+                                type="date"
+                                value={formData.decision_execution_date}
+                                onChange={(e) => handleChange('decision_execution_date', e.target.value)}
+                            />
+                        </div>
+                    )}
+
+                    {hasFinalRecord ? (
+                        <p className={styles.readonlyNote}>
+                            لا يمكن إضافة سجل جديد: يوجد سجل نهائي سابق (متوفي / إنهاء خدمة / إحالة للتقاعد). يرجى حذفه أولاً.
+                        </p>
+                    ) : canEdit ? (
+                        <button type="submit" className={styles.saveBtn} disabled={saving}>
+                            {saving ? 'جاري الإضافة...' : 'إضافة الحالة الوظيفية'}
+                        </button>
+                    ) : <p className={styles.readonlyNote}>وضع العرض فقط</p>}
+                </form>
+
+                <div className={styles.tableWrapper}>
+                    <h4>سجلات الحالة الوظيفية</h4>
+                    <table className={styles.table}>
+                        <thead>
+                            <tr>
+                                <th>رقم القرار</th>
+                                <th>التاريخ</th>
+                                <th>النوع</th>
+                                <th>التفاصيل</th>
+                                {canDelete && <th>الإجراءات</th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {records.length > 0 ? records.map(r => (
+                                <tr key={r.transfer_id}>
+                                    <td>{r.decision_number}</td>
+                                    <td>{formatDate(r.transfer_date)}</td>
+                                    <td>{r.transfer_type}</td>
+                                    <td>{r.transfer_type === 'نقل' ? `${r.to_workplace || ''} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `${r.to_workplace || ''} (${r.delegation_type || ''}) - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `${r.to_workplace || ''} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
+                                    {canDelete && <td><button onClick={() => handleDelete(r.transfer_id)} className={styles.delBtn}>حذف</button></td>}
+                                </tr>
+                            )) : (
+                                <tr><td colSpan={canDelete ? 5 : 4} className={styles.noData}>لا يوجد سجلات</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
         </div>
     );
 }

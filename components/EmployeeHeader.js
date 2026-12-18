@@ -1,11 +1,34 @@
 "use client";
+import { useState, useEffect } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
+import { apiFetch } from '@/utils/api';
 import styles from './EmployeeHeader.module.css';
+
+const API = 'http://localhost:5001';
 
 const EmployeeHeader = () => {
     const { activeEmployee } = useEmployee();
+    const [functionalStatus, setFunctionalStatus] = useState(null);
+    const [statusLoading, setStatusLoading] = useState(false);
 
     if (!activeEmployee) return null;
+
+    useEffect(() => {
+        setStatusLoading(true);
+        apiFetch(`${API}/api/details/${activeEmployee.employee_id}/transfers`)
+            .then(res => {
+                if (!res.ok) throw new Error('فشل تحميل الحالة');
+                return res.json();
+            })
+            .then(data => {
+                const records = Array.isArray(data) ? data : [];
+                setFunctionalStatus(records.length > 0 ? records[0].transfer_type : null);
+            })
+            .catch(() => setFunctionalStatus(null))
+            .finally(() => setStatusLoading(false));
+    }, [activeEmployee]);
+
+    const statusLabel = statusLoading ? 'جاري التحميل...' : (functionalStatus || activeEmployee.employment_status || '---');
 
     return (
         <div className={styles.header}>
@@ -22,7 +45,7 @@ const EmployeeHeader = () => {
                 </div>
             </div>
             <div className={styles.badge}>
-                {activeEmployee.employment_status || 'نشط'}
+                الحالة: {statusLabel}
             </div>
         </div>
     );

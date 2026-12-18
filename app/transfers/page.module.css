@@ -3,12 +3,6 @@
     margin: 0 auto;
 }
 
-.sectionsContainer {
-    display: flex;
-    flex-direction: column;
-    gap: 2.5rem;
-}
-
 .formSection {
     margin-bottom: 2rem;
     padding-bottom: 2rem;
@@ -37,6 +31,17 @@
     background: var(--primary-hover);
 }
 
+.saveBtn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.readonlyNote {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-style: italic;
+}
+
 .tableWrapper {
     margin-top: 1rem;
 }
@@ -62,4 +67,19 @@
 .table th {
     color: var(--text-muted);
     font-weight: 600;
+}
+
+.delBtn {
+    color: var(--danger);
+    font-weight: 600;
+    font-size: 0.875rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.noData {
+    color: var(--text-muted);
+    text-align: center;
+    padding: 1rem;
 }

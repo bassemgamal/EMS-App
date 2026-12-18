@@ -1,10 +1,13 @@
 "use client";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import styles from './Sidebar.module.css';
 
 const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
     const pathname = usePathname();
+    const { hasRole } = useAuth();
+    const canManageUsers = hasRole(['ADMIN', 'MANAGER']);
 
     const menuItems = [
         { name: 'المعلومات الأساسية', path: '/', icon: '👤' },
@@ -14,11 +17,13 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
         { name: 'الإجراءات القانونية', path: '/actions', icon: '⚖️' },
         { name: 'المؤهلات العلمية', path: '/qualifications', icon: '🎓' },
         { name: 'الدورات التدريبية', path: '/courses', icon: '📚' },
-        { name: 'التنقلات والندب و الإعارة', path: '/transfers', icon: '↔️' },
+        { name: 'الحالة الوظيفية', path: '/transfers', icon: '↔️' },
+        ...(canManageUsers ? [{ name: 'البيانات المرجعية', path: '/reference-data', icon: '🗂️' }] : []),
         { name: 'الإجازات', path: '/leaves', icon: '📅' },
         { name: 'الدرجات الوظيفية', path: '/grades', icon: '⭐' },
         { name: 'التعيينات والتأمينات', path: '/appointments', icon: '📝' },
         { name: 'التقارير والإحصائيات', path: '/reports', icon: '📊' },
+        ...(canManageUsers ? [{ name: 'إدارة المستخدمين', path: '/users', icon: '🔐' }] : [])
     ];
 
     return (

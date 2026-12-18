@@ -109,7 +109,7 @@ export default function LeavesPage() {
             <div className={styles.layout}>
                 <Card title="طلب إجازة">
                     <form onSubmit={handleAdd} className={styles.grid}>
-                        <FormField disabled={!canEdit} label="نوع الإجازة" value={newData.leave_type} onChange={(e) => setNewData({ ...newData, leave_type: e.target.value })} required />
+                        <FormField disabled={!canEdit} label="نوع الإجازة" type="select" options={['دوري', 'طارئة', 'مرضي', 'رعاية طفل', 'وضع', 'بدون مرتب', 'اداء مناسك حج', 'اداء مناسك عمره']} value={newData.leave_type} onChange={(e) => setNewData({ ...newData, leave_type: e.target.value })} required />
                         <FormField disabled={!canEdit} label="تاريخ البدء" type="date" value={newData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} required />
                         <FormField disabled={!canEdit} label="تاريخ الانتهاء" type="date" value={newData.end_date} onChange={(e) => handleDateChange('end_date', e.target.value)} required />
                         <FormField label="المدة (بالأيام)" type="number" value={newData.duration_days} readOnly />
