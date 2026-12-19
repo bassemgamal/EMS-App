@@ -8,12 +8,20 @@ import Card from '@/components/Card';
 import FormField from '@/components/FormField';
 import styles from './page.module.css';
 
+const API = 'http://localhost:5001';
+
 export default function CoursesPage() {
     const { activeEmployee } = useEmployee();
     const { hasRole } = useAuth();
     const [records, setRecords] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [optionsLoading, setOptionsLoading] = useState(false);
+    const [referenceOptions, setReferenceOptions] = useState({
+        course_name: [],
+        course_organization: [],
+        course_result: []
+    });
     const [newData, setNewData] = useState({
         course_name: '', course_date: '', course_duration: '', course_organization: '', course_result: ''
     });
@@ -36,6 +44,23 @@ export default function CoursesPage() {
     };
 
     useEffect(() => { fetchRecords(); }, [activeEmployee]);
+
+    useEffect(() => {
+        const categories = ['course_name', 'course_organization', 'course_result'];
+        setOptionsLoading(true);
+        Promise.all(categories.map(async category => {
+            const response = await apiFetch(`${API}/api/reference-data/values?category=${category}`);
+            if (!response.ok) throw new Error(`تعذر تحميل بيانات ${category}`);
+            const values = await response.json();
+            return [category, Array.isArray(values) ? values : []];
+        }))
+            .then(values => setReferenceOptions(Object.fromEntries(values)))
+            .catch(error => {
+                console.error('Failed to load course reference options:', error);
+                alert('تعذر تحميل القيم المرجعية للدورات');
+            })
+            .finally(() => setOptionsLoading(false));
+    }, []);
 
     const handleAdd = async (e) => {
         e.preventDefault();
@@ -69,11 +94,11 @@ export default function CoursesPage() {
             <div className={styles.layout}>
                 <Card title="إضافة دورة تدريبية">
                     <form onSubmit={handleAdd} className={styles.grid}>
-                        <FormField disabled={!canEdit} label="اسم الدورة" value={newData.course_name} onChange={(e) => setNewData({ ...newData, course_name: e.target.value })} />
+                        <FormField disabled={!canEdit || optionsLoading} label="اسم الدورة" type="autocomplete" listId="course-names" options={referenceOptions.course_name.map(option => ({ label: option.label || option.value, value: option.value }))} value={newData.course_name} onChange={(e) => setNewData({ ...newData, course_name: e.target.value })} />
                         <FormField disabled={!canEdit} label="التاريخ" type="date" value={newData.course_date} onChange={(e) => setNewData({ ...newData, course_date: e.target.value })} />
                         <FormField disabled={!canEdit} label="المدة" value={newData.course_duration} onChange={(e) => setNewData({ ...newData, course_duration: e.target.value })} />
-                        <FormField disabled={!canEdit} label="الجهة المنظمة" value={newData.course_organization} onChange={(e) => setNewData({ ...newData, course_organization: e.target.value })} />
-                        <FormField disabled={!canEdit} label="النتيجة" value={newData.course_result} onChange={(e) => setNewData({ ...newData, course_result: e.target.value })} />
+                        <FormField disabled={!canEdit || optionsLoading} label="الجهة المنظمة" type="autocomplete" listId="course-organizations" options={referenceOptions.course_organization.map(option => ({ label: option.label || option.value, value: option.value }))} value={newData.course_organization} onChange={(e) => setNewData({ ...newData, course_organization: e.target.value })} />
+                        <FormField disabled={!canEdit || optionsLoading} label="النتيجة" type="autocomplete" listId="course-results" options={referenceOptions.course_result.map(option => ({ label: option.label || option.value, value: option.value }))} value={newData.course_result} onChange={(e) => setNewData({ ...newData, course_result: e.target.value })} />
                         {canEdit ? (
                             <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإضافة...' : 'إضافة دورة'}</button>
                         ) : (

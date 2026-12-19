@@ -6,7 +6,7 @@ import ThemeToggle from './ThemeToggle';
 import styles from './StatusBar.module.css';
 
 export default function StatusBar({ onPrintMaster }) {
-    const { activeEmployee, setActiveEmployee } = useEmployee();
+    const { activeEmployee, setActiveEmployee, leaveSummary } = useEmployee();
     const { user, logout } = useAuth();
     const [time, setTime] = useState(new Date());
 
@@ -65,6 +65,17 @@ export default function StatusBar({ onPrintMaster }) {
                 ) : (
                     <span className={styles.noUser}>لا يوجد موظف نشط</span>
                 )}
+
+                {activeEmployee && leaveSummary && <span className={styles.separator}>|</span>}
+
+                {activeEmployee && leaveSummary ? (
+                    <div className={styles.leaveBalance}>
+                        <span className={styles.balanceLabel}>الرصيد المتبقي:</span>
+                        <span className={styles.balanceItem}>دوري <span className={styles.balanceValue}>{leaveSummary.regularBalance}</span></span>
+                        <span className={styles.balanceSeparator}>|</span>
+                        <span className={styles.balanceItem}>طارئة <span className={styles.balanceValue}>{leaveSummary.emergencyBalance}</span></span>
+                    </div>
+                ) : null}
             </div>
         </div>
     );

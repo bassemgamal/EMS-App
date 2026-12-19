@@ -7,7 +7,7 @@ import styles from './EmployeeHeader.module.css';
 const API = 'http://localhost:5001';
 
 const EmployeeHeader = () => {
-    const { activeEmployee } = useEmployee();
+    const { activeEmployee, leaveSummary } = useEmployee();
     const [functionalStatus, setFunctionalStatus] = useState(null);
     const [statusLoading, setStatusLoading] = useState(false);
 
@@ -30,6 +30,9 @@ const EmployeeHeader = () => {
 
     const statusLabel = statusLoading ? 'جاري التحميل...' : (functionalStatus || activeEmployee.employment_status || '---');
 
+    const leaveStatus = leaveSummary?.activeLeaveStatus || 'لا يوجد';
+    const hajjUsed = !!leaveSummary?.hajjUsed;
+
     return (
         <div className={styles.header}>
             <div className={styles.info}>
@@ -44,8 +47,14 @@ const EmployeeHeader = () => {
                     </p>
                 </div>
             </div>
-            <div className={styles.badge}>
-                الحالة: {statusLabel}
+            <div className={styles.badges}>
+                <div className={styles.badge}>
+                    الحالة: {statusLabel}
+                </div>
+                <div className={styles.leaveBadge}>
+                    الإجازة: {leaveStatus}
+                    {hajjUsed && <span className={styles.hajjTag}>حج مستخدم</span>}
+                </div>
             </div>
         </div>
     );
