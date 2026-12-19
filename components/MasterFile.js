@@ -80,6 +80,31 @@ const MasterFile = ({ employee, details }) => {
                 </div>
             </section>
 
+            {/* Grade Data Section */}
+            <section className={styles.section}>
+                <div className={styles.sectionTitle}>
+                    <span>3. البيانات الوظيفية والترقيات</span>
+                </div>
+                <div className={styles.grid}>
+                    <div className={styles.row}>
+                        <div className={styles.cell}><span className={styles.label}>المجموعة الوظيفية (الدرجة):</span> {details?.grade?.functional_group || '---'}</div>
+                        <div className={styles.cell}><span className={styles.label}>المجموعة النوعية:</span> {details?.grade?.qualitative_group || '---'}</div>
+                    </div>
+                    <div className={styles.row}>
+                        <div className={styles.cell}><span className={styles.label}>آخر تاريخ ترقية:</span> {details?.grade?.promotion_date ? new Date(details?.grade?.promotion_date).toLocaleDateString('ar-EG') : '---'}</div>
+                        <div className={styles.cell}><span className={styles.label}>نوع الحركة:</span> {details?.grade?.movement_type || '---'}</div>
+                    </div>
+                    <div className={styles.row}>
+                        <div className={styles.cell}><span className={styles.label}>رقم قرار الترقية/التسوية:</span> {details?.grade?.decision_number || '---'}</div>
+                        <div className={styles.cell}><span className={styles.label}>تاريخ قرار الترقية/التسوية:</span> {details?.grade?.decision_date ? new Date(details?.grade?.decision_date).toLocaleDateString('ar-EG') : '---'}</div>
+                    </div>
+                    <div className={styles.row}>
+                        <div className={styles.cell}><span className={styles.label}>تاريخ استحقاق الترقية القادمة:</span> {details?.grade?.estimated_eligibility_date ? new Date(details?.grade?.estimated_eligibility_date).toLocaleDateString('ar-EG') : '---'}</div>
+                        <div className={styles.cell}><span className={styles.label}>حالة الاستحقاق:</span> {details?.grade?.status || '---'}</div>
+                    </div>
+                </div>
+            </section>
+
             {/* History Tables */}
             <div className={styles.tablesRow}>
                 <div className={styles.tableCol}>

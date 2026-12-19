@@ -6,7 +6,7 @@ import styles from './EmployeeHeader.module.css';
 
 const API = 'http://localhost:5001';
 
-const EmployeeHeader = () => {
+const EmployeeHeader = ({ currentGrade }) => {
     const { activeEmployee, leaveSummary } = useEmployee();
     const [functionalStatus, setFunctionalStatus] = useState(null);
     const [statusLoading, setStatusLoading] = useState(false);
@@ -48,6 +48,11 @@ const EmployeeHeader = () => {
                 </div>
             </div>
             <div className={styles.badges}>
+                {currentGrade !== undefined && (
+                    <div className={styles.gradeBadge}>
+                        الدرجة الحالية: {currentGrade || '---'}
+                    </div>
+                )}
                 <div className={styles.badge}>
                     الحالة: {statusLabel}
                 </div>

@@ -23,6 +23,11 @@ export default function TransfersPage() {
     const [transferGovernorateOptions, setTransferGovernorateOptions] = useState([]);
     const [transferRegionOptions, setTransferRegionOptions] = useState([]);
     const [loanWorkplaceOptions, setLoanWorkplaceOptions] = useState([]);
+    const [currentWorkplaceOptions, setCurrentWorkplaceOptions] = useState([]);
+    const [currentGovernorateOptions, setCurrentGovernorateOptions] = useState([]);
+    const [currentRegionOptions, setCurrentRegionOptions] = useState([]);
+    const [internalDelegationGovernorateOptions, setInternalDelegationGovernorateOptions] = useState([]);
+    const [internalDelegationRegionOptions, setInternalDelegationRegionOptions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [hasFinalRecord, setHasFinalRecord] = useState(false);
@@ -79,6 +84,26 @@ export default function TransfersPage() {
             .then(res => res.ok ? res.json() : [])
             .then(data => setLoanWorkplaceOptions(Array.isArray(data) ? data : []))
             .catch(err => console.error('Failed to load loan workplace options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=current_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setCurrentWorkplaceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load current workplace options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=current_governorate`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setCurrentGovernorateOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load current governorate options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=current_region`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setCurrentRegionOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load current region options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=internal_delegation_governorate`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setInternalDelegationGovernorateOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load internal delegation governorate options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=internal_delegation_region`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setInternalDelegationRegionOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load internal delegation region options:', err));
     }, [activeEmployee]);
 
     const handleChange = (key, value) => {
@@ -103,6 +128,15 @@ export default function TransfersPage() {
         if (formData.transfer_type === 'نقل' && !formData.to_workplace) { alert('الجهة المنقول إليها مطلوبة'); return false; }
         if (formData.transfer_type === 'إعارة' && !formData.to_workplace) { alert('الجهة المعار إليها مطلوبة'); return false; }
         if (formData.transfer_type === 'ندب' && !formData.to_workplace) { alert('جهة الندب مطلوبة'); return false; }
+        if (formData.transfer_type === 'قائم بالعمل') {
+            if (!formData.to_workplace) { alert('جهة العمل مطلوبة'); return false; }
+            if (!formData.governorate) { alert('المحافظة مطلوبة'); return false; }
+            if (!formData.region) { alert('المنطقة مطلوبة'); return false; }
+        }
+        if (formData.transfer_type === 'ندب' && formData.delegation_type === 'داخلي') {
+            if (!formData.governorate) { alert('المحافظة مطلوبة للندب الداخلي'); return false; }
+            if (!formData.region) { alert('المنطقة مطلوبة للندب الداخلي'); return false; }
+        }
 
         if (isTimeBound && !formData.end_date) { alert('تاريخ الانتهاء مطلوب للحالات المؤقتة'); return false; }
 
@@ -195,10 +229,52 @@ export default function TransfersPage() {
                             type="select"
                             options={statusOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
                             value={formData.transfer_type}
-                            onChange={(e) => { handleChange('transfer_type', e.target.value); }}
+                            onChange={(e) => {
+                                const transferType = e.target.value;
+                                setFormData(previous => ({
+                                    ...previous,
+                                    transfer_type: transferType,
+                                    ...(previous.transfer_type === 'قائم بالعمل' || transferType === 'قائم بالعمل' ||
+                                        previous.transfer_type === 'ندب' || transferType === 'ندب'
+                                        ? { to_workplace: '', governorate: transferType === 'نقل' ? 'القاهرة' : '', region: '' }
+                                        : {})
+                                }));
+                            }}
                             required
                         />
                     </div>
+
+                    {formData.transfer_type === 'قائم بالعمل' && (
+                        <div className={styles.grid}>
+                            <FormField
+                                disabled={!canEdit || !currentWorkplaceOptions.length}
+                                label="جهة العمل"
+                                type="select"
+                                options={currentWorkplaceOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.to_workplace}
+                                onChange={(e) => handleChange('to_workplace', e.target.value)}
+                                required
+                            />
+                            <FormField
+                                disabled={!canEdit || !currentGovernorateOptions.length}
+                                label="المحافظة"
+                                type="select"
+                                options={currentGovernorateOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.governorate}
+                                onChange={(e) => handleChange('governorate', e.target.value)}
+                                required
+                            />
+                            <FormField
+                                disabled={!canEdit || !currentRegionOptions.length}
+                                label="المنطقة"
+                                type="select"
+                                options={currentRegionOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.region}
+                                onChange={(e) => handleChange('region', e.target.value)}
+                                required
+                            />
+                        </div>
+                    )}
 
                     {formData.transfer_type === 'نقل' && (
                         <div className={styles.grid}>
@@ -249,7 +325,13 @@ export default function TransfersPage() {
                                 options={[{ label: 'داخلي', value: 'داخلي' }, { label: 'خارجي', value: 'خارجي' }]}
                                 value={formData.delegation_type}
                                 onChange={(e) => {
-                                    setFormData({ ...formData, delegation_type: e.target.value, to_workplace: '' });
+                                    setFormData(previous => ({
+                                        ...previous,
+                                        delegation_type: e.target.value,
+                                        to_workplace: '',
+                                        governorate: '',
+                                        region: ''
+                                    }));
                                 }}
                             />
                             <FormField
@@ -263,6 +345,28 @@ export default function TransfersPage() {
                                 onChange={(e) => handleChange('to_workplace', e.target.value)}
                                 required
                             />
+                            {formData.delegation_type === 'داخلي' && (
+                                <>
+                                    <FormField
+                                        disabled={!canEdit || !internalDelegationGovernorateOptions.length}
+                                        label="المحافظة"
+                                        type="select"
+                                        options={internalDelegationGovernorateOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                        value={formData.governorate}
+                                        onChange={(e) => handleChange('governorate', e.target.value)}
+                                        required
+                                    />
+                                    <FormField
+                                        disabled={!canEdit || !internalDelegationRegionOptions.length}
+                                        label="المنطقة"
+                                        type="select"
+                                        options={internalDelegationRegionOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                        value={formData.region}
+                                        onChange={(e) => handleChange('region', e.target.value)}
+                                        required
+                                    />
+                                </>
+                            )}
                             <FormField
                                 disabled={!canEdit}
                                 label="مدة الندب"
@@ -345,7 +449,7 @@ export default function TransfersPage() {
                                     <td>{r.decision_number}</td>
                                     <td>{formatDate(r.transfer_date)}</td>
                                     <td>{r.transfer_type}</td>
-                                    <td>{r.transfer_type === 'نقل' ? `${r.to_workplace || ''} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `${r.to_workplace || ''} (${r.delegation_type || ''}) - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `${r.to_workplace || ''} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
+                                    <td>{r.transfer_type === 'قائم بالعمل' ? `${r.to_workplace || ''} - ${r.governorate || ''} - ${r.region || ''}` : r.transfer_type === 'نقل' ? `${r.to_workplace || ''} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `${r.to_workplace || ''} (${r.delegation_type || ''})${r.delegation_type === 'داخلي' ? ` - ${r.governorate || ''} - ${r.region || ''}` : ''} - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `${r.to_workplace || ''} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
                                     {canDelete && <td><button onClick={() => handleDelete(r.transfer_id)} className={styles.delBtn}>حذف</button></td>}
                                 </tr>
                             )) : (

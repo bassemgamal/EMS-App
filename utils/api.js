@@ -1,3 +1,5 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
+
 export const apiFetch = async (url, options = {}) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
@@ -10,7 +12,9 @@ export const apiFetch = async (url, options = {}) => {
         headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(url, {
+    const fullUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
+
+    const response = await fetch(fullUrl, {
         ...options,
         headers,
     });

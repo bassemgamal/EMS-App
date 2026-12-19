@@ -15,6 +15,10 @@ export default function ReportsPage() {
         qualifications: true
     });
     const [landscapeMode, setLandscapeMode] = useState(false);
+    const [showEligibles, setShowEligibles] = useState(false);
+    const [eligibles, setEligibles] = useState([]);
+    const [needsReview, setNeedsReview] = useState([]);
+    const [eligiblesLoading, setEligiblesLoading] = useState(false);
 
     const toggleSection = (section) => {
         setVisibleSections(prev => ({ ...prev, [section]: !prev[section] }));
@@ -39,6 +43,30 @@ export default function ReportsPage() {
     useEffect(() => {
         fetchSummary();
     }, []);
+
+    const fetchEligibles = async () => {
+        setEligiblesLoading(true);
+        try {
+            const res = await apiFetch('/api/reports/upcoming-eligibles');
+            if (res.ok) {
+                const data = await res.json();
+                setEligibles(Array.isArray(data.eligible) ? data.eligible : []);
+                setNeedsReview(Array.isArray(data.needsReview) ? data.needsReview : []);
+            } else {
+                console.error('Failed to fetch upcoming eligibles. Status:', res.status);
+            }
+        } catch (error) {
+            console.error('Failed to fetch upcoming eligibles:', error);
+        } finally {
+            setEligiblesLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (showEligibles) {
+            fetchEligibles();
+        }
+    }, [showEligibles]);
 
     if (loading) return <div className={styles.loading}>جاري تحميل التقارير...</div>;
 
@@ -77,6 +105,9 @@ export default function ReportsPage() {
                 <div className={styles.headerActions}>
                     <button onClick={() => setShowOptions(!showOptions)} className={styles.optionsBtn}>
                         ⚙️ تخصيص التقرير
+                    </button>
+                    <button onClick={() => setShowEligibles(prev => !prev)} className={styles.optionsBtn}>
+                        👥 الموظفون المؤهلون للترقية قريباً
                     </button>
                     <button onClick={() => window.print()} className={styles.printBtn}>📄 طباعة التقرير</button>
                 </div>
@@ -183,6 +214,78 @@ export default function ReportsPage() {
                             )) : <p style={{ textAlign: 'center', width: '100%' }}>لا توجد بيانات</p>}
                         </div>
                     </Card>
+                </section>
+            )}
+
+            {/* Upcoming promotion-eligibles widget (API-computed only) */}
+            {showEligibles && (
+                <section className={`${styles.eligiblesWidget} no-print`}>
+                    <div className={styles.eligiblesHeader}>
+                        <h3>الموظفون المؤهلون للترقية خلال 3-6 أشهر قادمة</h3>
+                        {eligiblesLoading && <span className={styles.eligiblesLoading}>جاري التحميل...</span>}
+                    </div>
+                    <div className={styles.eligiblesGrid}>
+                        <div className={styles.eligiblesPanel}>
+                            <h4>مؤهلون للترقية</h4>
+                            {eligibles.length > 0 ? (
+                                <table className={styles.eligiblesTable}>
+                                    <thead>
+                                        <tr>
+                                            <th>رقم الموظف</th>
+                                            <th>الاسم</th>
+                                            <th>المجموعة الوظيفية</th>
+                                            <th>الدرجة الحالية</th>
+                                            <th>تاريخ الاستحقاق المقدر</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {eligibles.map((item) => (
+                                            <tr key={item.employee_id}>
+                                                <td>{item.employee_id}</td>
+                                                <td>{item.full_name}</td>
+                                                <td>{item.functional_group || '---'}</td>
+                                                <td>{item.current_grade || '---'}</td>
+                                                <td>{item.estimated_eligibility_date ? new Date(item.estimated_eligibility_date).toLocaleDateString('ar-EG') : '---'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            ) : <p className={styles.emptyState}>لا توجد حالات مؤهلة للترقية خلال الفترة القادمة.</p>}
+                        </div>
+                        <div className={styles.eligiblesPanel}>
+                            <h4>يتطلب مراجعة</h4>
+                            {needsReview.length > 0 ? (
+                                <table className={styles.eligiblesTable}>
+                                    <thead>
+                                        <tr>
+                                            <th>رقم الموظف</th>
+                                            <th>الاسم</th>
+                                            <th>المجموعة الوظيفية</th>
+                                            <th>الدرجة الحالية</th>
+                                            <th>السبب</th>
+                                            <th>أسباب المراجعة</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {needsReview.map((item) => (
+                                            <tr key={item.employee_id}>
+                                                <td>{item.employee_id}</td>
+                                                <td>{item.full_name}</td>
+                                                <td>{item.functional_group || '---'}</td>
+                                                <td>{item.current_grade || '---'}</td>
+                                                <td>{item.reason || '---'}</td>
+                                                <td>
+                                                    {item.review_reasons && item.review_reasons.length > 0
+                                                        ? item.review_reasons.join(', ')
+                                                        : '---'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            ) : <p className={styles.emptyState}>لا توجد حالات تتطلب مراجعة.</p>}
+                        </div>
+                    </div>
                 </section>
             )}
 

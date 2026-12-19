@@ -12,16 +12,16 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
     const menuItems = [
         { name: 'المعلومات الأساسية', path: '/', icon: '👤' },
         { name: 'بيانات الوظيفة', path: '/job-details', icon: '💼' },
-        { name: 'تقييم الأداء', path: '/performance', icon: '📈' },
-        { name: 'المكافآت والجزاءات', path: '/rewards', icon: '🏆' },
+        { name: 'التعيينات والتأمينات', path: '/appointments', icon: '📝' },
+        { name: 'الحالة الوظيفية', path: '/transfers', icon: '↔️' },
+        { name: 'الدرجات الوظيفية', path: '/grades', icon: '⭐' },
         { name: 'المؤهلات العلمية', path: '/qualifications', icon: '🎓' },
         { name: 'الدورات التدريبية', path: '/courses', icon: '📚' },
-        { name: 'الحالة الوظيفية', path: '/transfers', icon: '↔️' },
-        ...(canManageUsers ? [{ name: 'البيانات المرجعية', path: '/reference-data', icon: '🗂️' }] : []),
+        { name: 'تقييم الأداء', path: '/performance', icon: '📈' },
+        { name: 'المكافآت والجزاءات', path: '/rewards', icon: '🏆' },
         { name: 'الإجازات', path: '/leaves', icon: '📅' },
-        { name: 'الدرجات الوظيفية', path: '/grades', icon: '⭐' },
-        { name: 'التعيينات والتأمينات', path: '/appointments', icon: '📝' },
         { name: 'التقارير والإحصائيات', path: '/reports', icon: '📊' },
+        ...(canManageUsers ? [{ name: 'البيانات المرجعية', path: '/reference-data', icon: '🗂️' }] : []),
         ...(canManageUsers ? [{ name: 'إدارة المستخدمين', path: '/users', icon: '🔐' }] : [])
     ];
 
