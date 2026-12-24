@@ -285,3 +285,69 @@
 .delBtn:hover {
     text-decoration: underline;
 }
+
+.editBtn {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    font-weight: 500;
+    font-size: 0.85rem;
+    cursor: pointer;
+    font-family: inherit;
+    margin-right: 4px;
+}
+
+.editBtn:hover {
+    opacity: 0.9;
+}
+
+.actionsTd {
+    white-space: nowrap;
+}
+
+.editPanel {
+    margin-top: 1rem;
+    padding: 1.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 800px;
+    width: 100%;
+}
+
+.editPanel > h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 0.5rem;
+}
+
+.editPanel .fieldWrap {
+    width: 100%;
+}
+
+.editPanel .fullWidth {
+    grid-column: span 2;
+}
+
+.editActions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: flex-start;
+    margin-top: 0.5rem;
+}
+
+.editActions button {
+    flex: none;
+}
+
+.editPanel form > :first-child {
+    grid-column: span 2;
+}

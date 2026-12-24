@@ -26,3 +26,29 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+.periodsTable {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    margin-top: 1rem;
+}
+
+.periodsTable th,
+.periodsTable td {
+    text-align: right;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.periodsTable th {
+    background: var(--bg-main);
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.periodsTable tr:last-child td {
+    border-bottom: none;
+}

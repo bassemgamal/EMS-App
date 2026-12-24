@@ -28,9 +28,17 @@ export default function Home() {
 
   const statusClassMap = {
     'عامل': 'active',
+    'قائم بالعمل': 'active',
     'معار': 'delegated',
     'منتدب': 'delegated',
-    'متقاعد': 'retired'
+    'ندب': 'delegated',
+    'نقل': 'delegated',
+    'إعارة': 'delegated',
+    'متقاعد': 'retired',
+    'معاش': 'retired',
+    'متوفي': 'retired',
+    'انتهاء الخدمة للاستقالة': 'retired',
+    'انتهاء الخدمة للعجز المرضي': 'retired'
   };
 
   const genderMap = { 'Male': 'ذكر', 'Female': 'أنثى', 'ذكر': 'ذكر', 'أنثى': 'أنثى' };
@@ -41,11 +49,11 @@ export default function Home() {
   };
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingEmployeeId, setEditingEmployeeId] = useState(null);
   const [newEmployee, setNewEmployee] = useState({
     serial_number: '',
     full_name: '',
     national_id: '',
-    employment_status: 'عامل',
     file_reference: '',
     address: '',
     birth_date: '',
@@ -86,6 +94,45 @@ export default function Home() {
     router.push('/job-details');
   };
 
+  const handleEditEmployee = (emp) => {
+    const birthDate = emp.birth_date ? new Date(emp.birth_date) : null;
+    const birthDateValue = birthDate && !Number.isNaN(birthDate.getTime())
+      ? new Date(birthDate.getTime() - birthDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      : '';
+
+    setEditingEmployeeId(emp.employee_id);
+    setNewEmployee({
+      serial_number: emp.serial_number ?? '',
+      full_name: emp.full_name ?? '',
+      national_id: emp.national_id ?? '',
+      file_reference: emp.file_reference ?? '',
+      address: emp.address ?? '',
+      birth_date: birthDateValue,
+      gender: genderMap[emp.gender] || emp.gender || 'ذكر',
+      religion: religionMap[emp.religion] || emp.religion || 'مسلم',
+      phone_number: emp.phone_number ?? '',
+      marital_status: maritalStatusMap[emp.marital_status] || emp.marital_status || 'أعزب'
+    });
+    setShowAddModal(true);
+  };
+
+  const handleOpenAddModal = () => {
+    setEditingEmployeeId(null);
+    setNewEmployee({
+      serial_number: '',
+      full_name: '',
+      national_id: '',
+      file_reference: '',
+      address: '',
+      birth_date: '',
+      gender: 'ذكر',
+      religion: 'مسلم',
+      phone_number: '',
+      marital_status: 'أعزب'
+    });
+    setShowAddModal(true);
+  };
+
   const handleDelete = async (id) => {
     if (!canDelete) return;
     if (confirm('هل أنت متأكد من حذف هذا الموظف؟')) {
@@ -104,21 +151,27 @@ export default function Home() {
     }
   };
 
-  const handleAddEmployee = async (e) => {
+  const handleSaveEmployee = async (e) => {
     e.preventDefault();
     try {
-      const res = await apiFetch('http://localhost:5001/api/employees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newEmployee)
-      });
+      const isEditing = editingEmployeeId !== null;
+      const res = await apiFetch(
+        isEditing
+          ? `http://localhost:5001/api/employees/${editingEmployeeId}`
+          : 'http://localhost:5001/api/employees',
+        {
+          method: isEditing ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newEmployee)
+        }
+      );
       if (res.ok) {
         setShowAddModal(false);
+        setEditingEmployeeId(null);
         setNewEmployee({
           serial_number: '',
           full_name: '',
           national_id: '',
-          employment_status: 'عامل',
           file_reference: '',
           address: '',
           birth_date: '',
@@ -127,12 +180,18 @@ export default function Home() {
           phone_number: '',
           marital_status: 'أعزب'
         });
-        fetchEmployees();
+        if (isEditing) {
+          fetchEmployees(searchQuery);
+        } else {
+          fetchEmployees();
+        }
       } else {
-        alert('فشل إضافة الموظف');
+        const errorData = await res.json();
+        alert(errorData.message || (isEditing ? 'فشل تعديل بيانات الموظف' : 'فشل إضافة الموظف'));
       }
     } catch (error) {
-      console.error('Add failed:', error);
+      console.error('Save employee failed:', error);
+      alert(error.message || 'تعذر حفظ بيانات الموظف');
     }
   };
 
@@ -146,7 +205,7 @@ export default function Home() {
         {canAdd && (
           <button
             className={styles.addButton}
-            onClick={() => setShowAddModal(true)}
+            onClick={handleOpenAddModal}
           >
             + إضافة موظف جديد
           </button>
@@ -195,8 +254,8 @@ export default function Home() {
                     <td>{emp.full_name}</td>
                     <td>{emp.national_id}</td>
                     <td>
-                      <span className={`${styles.status} ${styles[statusClassMap[emp.employment_status]]}`}>
-                        {statusMap[emp.employment_status] || emp.employment_status || 'N/A'}
+                      <span className={`${styles.status} ${styles[statusClassMap[emp.employment_status] || 'inactive']}`}>
+                        {statusMap[emp.employment_status] || emp.employment_status || '---'}
                       </span>
                     </td>
                     <td>{emp.file_reference}</td>
@@ -207,6 +266,15 @@ export default function Home() {
                     <td>{emp.phone_number}</td>
                     <td>{maritalStatusMap[emp.marital_status] || emp.marital_status}</td>
                     <td className={styles.actions}>
+                      {canAdd && (
+                        <button
+                          type="button"
+                          className={styles.editBtn}
+                          onClick={() => handleEditEmployee(emp)}
+                        >
+                          تعديل
+                        </button>
+                      )}
                       <button
                         className={styles.editBtn}
                         onClick={() => handleViewDetails(emp)}
@@ -237,8 +305,8 @@ export default function Home() {
       {showAddModal && (
         <div className={styles.modalOverlay}>
           <div className={styles.modal}>
-            <h2>إضافة موظف جديد</h2>
-            <form onSubmit={handleAddEmployee} className={styles.addForm}>
+            <h2>{editingEmployeeId !== null ? 'تعديل بيانات الموظف' : 'إضافة موظف جديد'}</h2>
+            <form onSubmit={handleSaveEmployee} className={styles.addForm}>
               <div className={styles.formGrid}>
                 <div className={styles.formGroup}>
                   <label>الرقم المسلسل</label>
@@ -264,18 +332,6 @@ export default function Home() {
                     value={newEmployee.national_id}
                     onChange={e => setNewEmployee({ ...newEmployee, national_id: e.target.value })}
                   />
-                </div>
-                <div className={styles.formGroup}>
-                  <label>حالة العمل</label>
-                  <select
-                    value={newEmployee.employment_status}
-                    onChange={e => setNewEmployee({ ...newEmployee, employment_status: e.target.value })}
-                  >
-                    <option value="عامل">عامل</option>
-                    <option value="معار">معار</option>
-                    <option value="منتدب">منتدب</option>
-                    <option value="متقاعد">متقاعد</option>
-                  </select>
                 </div>
                 <div className={styles.formGroup}>
                   <label>تاريخ الميلاد</label>
@@ -341,8 +397,19 @@ export default function Home() {
                 </div>
               </div>
               <div className={styles.modalActions}>
-                <button type="submit" className={styles.saveBtn}>إضافة</button>
-                <button type="button" className={styles.cancelBtn} onClick={() => setShowAddModal(false)}>إلغاء</button>
+                <button type="submit" className={styles.saveBtn}>
+                  {editingEmployeeId !== null ? 'حفظ التعديلات' : 'إضافة'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.cancelBtn}
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setEditingEmployeeId(null);
+                  }}
+                >
+                  إلغاء
+                </button>
               </div>
             </form>
           </div>

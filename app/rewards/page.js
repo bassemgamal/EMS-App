@@ -10,7 +10,7 @@ import styles from './page.module.css';
 
 const REWARDS_API = 'http://localhost:5001/api/details';
 const emptyRewardForm = { reward_type: '', reward_date: '', notes: '' };
-const emptyPenaltyForm = { penalty: '', reason: '', penalty_date: '' };
+const emptyPenaltyForm = { penalty_number: '', penalty_type: '', penalty: '', reason: '', penalty_date: '' };
 
 export default function RewardsPage() {
     const { activeEmployee } = useEmployee();
@@ -18,6 +18,7 @@ export default function RewardsPage() {
     const [rewardRecords, setRewardRecords] = useState([]);
     const [penaltyRecords, setPenaltyRecords] = useState([]);
     const [rewardTypes, setRewardTypes] = useState([]);
+    const [penaltyTypes, setPenaltyTypes] = useState([]);
     const [loading, setLoading] = useState(false);
     const [submittingReward, setSubmittingReward] = useState(false);
     const [submittingPenalty, setSubmittingPenalty] = useState(false);
@@ -60,6 +61,19 @@ export default function RewardsPage() {
         finally { setLoading(false); }
     };
 
+    const fetchPenaltyTypes = async () => {
+        try {
+            const res = await apiFetch('http://localhost:5001/api/reference-data/values?category=penalty_type');
+            const data = await res.json();
+            const values = Array.isArray(data) ? data : (data.values || []);
+            setPenaltyTypes(
+                values
+                    .filter(v => v.is_active === 1 || v.is_active === true || v.is_active === undefined)
+                    .map(v => ({ value: v.value, label: v.value }))
+            );
+        } catch (error) { console.error('Fetch penalty types failed:', error); }
+    };
+
     const fetchPenalties = async () => {
         if (!activeEmployee) return;
         setLoading(true);
@@ -79,6 +93,7 @@ export default function RewardsPage() {
         if (activeEmployee) {
             fetchRewards();
             fetchPenalties();
+            fetchPenaltyTypes();
         }
     }, [activeEmployee]);
 
@@ -109,6 +124,8 @@ export default function RewardsPage() {
         e.preventDefault();
         if (!canEdit) return;
         if (!penaltyForm.penalty) { alert('خطأ: الجزاء الموقع مطلوب'); return; }
+        if (!penaltyForm.penalty_number) { alert('خطأ: رقم الجزاء مطلوب'); return; }
+        if (!penaltyForm.penalty_type) { alert('خطأ: نوع الجزاء مطلوب'); return; }
         if (!penaltyForm.reason) { alert('خطأ: سبب الجزاء مطلوب'); return; }
         if (!penaltyForm.penalty_date) { alert('خطأ: تاريخ الصادر مطلوب'); return; }
         if (isFutureDate(penaltyForm.penalty_date)) { alert('خطأ: التاريخ لا يمكن أن يكون في المستقبل'); return; }
@@ -228,6 +245,23 @@ export default function RewardsPage() {
                     />
                     <FormField
                         disabled={!canEdit}
+                        label="رقم الجزاء"
+                        type="text"
+                        value={penaltyForm.penalty_number}
+                        onChange={(e) => setPenaltyForm({ ...penaltyForm, penalty_number: e.target.value })}
+                        required
+                    />
+                    <FormField
+                        disabled={!canEdit}
+                        label="نوع الجزاء"
+                        type="select"
+                        options={penaltyTypes}
+                        value={penaltyForm.penalty_type}
+                        onChange={(e) => setPenaltyForm({ ...penaltyForm, penalty_type: e.target.value })}
+                        required
+                    />
+                    <FormField
+                        disabled={!canEdit}
                         label="سبب الجزاء"
                         type="textarea"
                         value={penaltyForm.reason}
@@ -255,6 +289,8 @@ export default function RewardsPage() {
                     <table className={styles.table}>
                         <thead>
                             <tr>
+                                <th>رقم الجزاء</th>
+                                <th>نوع الجزاء</th>
                                 <th>الجزاء</th>
                                 <th>السبب</th>
                                 <th>التاريخ</th>
@@ -264,6 +300,8 @@ export default function RewardsPage() {
                         <tbody>
                             {penaltyRecords.length > 0 ? penaltyRecords.map(rec => (
                                 <tr key={rec.penalty_id}>
+                                    <td>{rec.penalty_number || '-'}</td>
+                                    <td>{rec.penalty_type || '-'}</td>
                                     <td>{rec.penalty}</td>
                                     <td>{rec.reason}</td>
                                     <td>{new Date(rec.penalty_date).toLocaleDateString('ar-EG')}</td>
@@ -274,7 +312,7 @@ export default function RewardsPage() {
                                     )}
                                 </tr>
                             )) : (
-                                <tr><td colSpan={canDelete ? "4" : "3"} className={styles.noData}>لا يوجد سجلات</td></tr>
+                                <tr><td colSpan={canDelete ? "6" : "5"} className={styles.noData}>لا يوجد سجلات</td></tr>
                             )}
                         </tbody>
                     </table>

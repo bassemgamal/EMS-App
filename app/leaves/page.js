@@ -127,6 +127,12 @@ const getRemainingDays = (end) => {
     return diffDays > 0 ? diffDays : 0;
 };
 
+const resolvePenaltyNumber = (leaveType, penaltyNumber, penaltyCustom) => {
+    if (leaveType !== 'غياب عن العمل') return '';
+    if (penaltyNumber === 'رقم') return penaltyCustom || '';
+    return penaltyNumber || '';
+};
+
 export default function LeavesPage() {
     const { activeEmployee, leaveSummary, leaveSummaryError, refreshLeaveSummary } = useEmployee();
     const { hasRole } = useAuth();
@@ -136,8 +142,10 @@ export default function LeavesPage() {
     const [records, setRecords] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [editPenaltyId, setEditPenaltyId] = useState(null);
+    const [editPenaltyData, setEditPenaltyData] = useState({ penalty_number: '', penalty_custom: '' });
     const [leaveTypes, setLeaveTypes] = useState([]);
-    const [newData, setNewData] = useState({ leave_type: '', start_date: '', end_date: '', duration: '', notes: '' });
+    const [newData, setNewData] = useState({ leave_type: '', start_date: '', end_date: '', duration: '', notes: '', penalty_number: '', penalty_custom: '' });
     const [policy, setPolicy] = useState(null);
     const [policyData, setPolicyData] = useState({
         balance_year_start: '', balance_year_end: '',
@@ -314,7 +322,7 @@ export default function LeavesPage() {
     const handleAdd = async (e) => {
         e.preventDefault();
         if (!canEdit) return;
-        if (!newData.leave_type) { alert('برجاء اختيار نوع الإجازة'); return; }
+        if (!newData.leave_type) { alert('برجاء اختيار النوع'); return; }
         if (!newData.start_date || !newData.end_date) { alert('برجاء تحديد تاريخي البداية والنهاية'); return; }
         if (new Date(newData.end_date) < new Date(newData.start_date)) { alert('تاريخ الانتهاء يجب أن يكون بعد أو مساوٍ لتاريخ البدء'); return; }
         const duration = Number(newData.duration || 0);
@@ -323,6 +331,13 @@ export default function LeavesPage() {
         if (newData.leave_type === 'دوري' && duration > regularBalance) { alert('رصيد الإجازات الدوري غير كافٍ'); return; }
         if (newData.leave_type === 'طارئة' && duration > emergencyBalance) { alert('رصيد الإجازات الطارئة غير كافٍ'); return; }
         if (newData.leave_type === 'اداء مناسك حج' && hajjUsed) { alert('تم أداء مناسك الحج سابقاً للموظف، لا يمكن إضافة إجازة حج مرة أخرى'); return; }
+        if (newData.leave_type === 'غياب عن العمل') {
+            const penalty = resolvePenaltyNumber(newData.leave_type, newData.penalty_number, newData.penalty_custom);
+            if (penalty && penalty !== 'لم يتم توقيع الجزاء بعد' && penalty !== 'حفظ') {
+                const exists = records.some(r => resolvePenaltyNumber(r.leave_type, r.penalty_number, r.penalty_custom) === penalty);
+                if (exists) { alert('رقم الجزاء مسجل سابقاً لطلب إجازة آخر'); return; }
+            }
+        }
 
         setSaving(true);
         try {
@@ -334,19 +349,20 @@ export default function LeavesPage() {
                     start_date: newData.start_date,
                     end_date: newData.end_date,
                     duration,
-                    notes: newData.notes
+                    notes: newData.notes,
+                    penalty_number: resolvePenaltyNumber(newData.leave_type, newData.penalty_number, newData.penalty_custom)
                 })
             });
             if (!response.ok) {
                 const error = await response.json();
-                throw new Error(error.message || 'تعذر تسجيل الإجازة');
+                throw new Error(error.message || 'تعذر تسجيل إجازة/ غياب');
             }
-            setNewData({ leave_type: '', start_date: '', end_date: '', duration: '', notes: '' });
+            setNewData({ leave_type: '', start_date: '', end_date: '', duration: '', notes: '', penalty_number: '', penalty_custom: '' });
             await refreshLeaveSummary();
             fetchRecords();
         } catch (error) {
             console.error(error);
-            alert(error.message || 'تعذر تسجيل الإجازة');
+            alert(error.message || 'تعذر تسجيل إجازة/ غياب');
         } finally { setSaving(false); }
     };
 
@@ -358,6 +374,70 @@ export default function LeavesPage() {
             await refreshLeaveSummary();
             fetchRecords();
         } catch (error) { console.error(error); }
+    };
+
+    const handleEditPenalty = async (id) => {
+        if (!canEdit) return;
+        const record = records.find(r => r.leave_id === id);
+        if (!record) return;
+        setEditPenaltyId(id);
+        const storedPenalty = record.penalty_number || '';
+        let displayPenaltyNumber = storedPenalty;
+        let penaltyCustom = '';
+        if (storedPenalty && storedPenalty !== 'لم يتم توقيع الجزاء بعد' && storedPenalty !== 'حفظ' && storedPenalty !== 'رقم') {
+            displayPenaltyNumber = 'رقم';
+            penaltyCustom = storedPenalty;
+        }
+        setEditPenaltyData({
+            leave_type: record.leave_type || '',
+            start_date: formatDateInput(record.start_date),
+            end_date: formatDateInput(record.end_date),
+            duration: record.duration || '',
+            notes: record.notes || '',
+            penalty_number: displayPenaltyNumber,
+            penalty_custom: penaltyCustom
+        });
+    };
+
+    const handleSavePenalty = async (id) => {
+        if (!canEdit) return;
+        if (!editPenaltyData.leave_type) { alert('برجاء اختيار نوع إجازة/ غياب'); return; }
+        if (!editPenaltyData.start_date || !editPenaltyData.end_date) { alert('برجاء تحديد تاريخي البداية والنهاية'); return; }
+        if (new Date(editPenaltyData.end_date) < new Date(editPenaltyData.start_date)) { alert('تاريخ الانتهاء يجب أن يكون بعد أو مساوٍ لتاريخ البدء'); return; }
+        const duration = Number(editPenaltyData.duration || 0);
+        if (!Number.isInteger(duration) || duration <= 0) { alert('المدة غير صالحة'); return; }
+        if (editPenaltyData.leave_type === 'غياب عن العمل') {
+            const penalty = resolvePenaltyNumber(editPenaltyData.leave_type, editPenaltyData.penalty_number, editPenaltyData.penalty_custom);
+            if (penalty && penalty !== 'لم يتم توقيع الجزاء بعد' && penalty !== 'حفظ') {
+                const exists = records.some(r => r.leave_id !== editPenaltyId && resolvePenaltyNumber(r.leave_type, r.penalty_number, r.penalty_custom) === penalty);
+                if (exists) { alert('رقم الجزاء مسجل سابقاً لطلب إجازة آخر'); return; }
+            }
+        }
+        setSaving(true);
+        try {
+            const response = await apiFetch(`${API}/api/details/${activeEmployee.employee_id}/leaves/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    leave_type: editPenaltyData.leave_type,
+                    start_date: editPenaltyData.start_date,
+                    end_date: editPenaltyData.end_date,
+                    duration,
+                    notes: editPenaltyData.notes,
+                    penalty_number: resolvePenaltyNumber(editPenaltyData.leave_type, editPenaltyData.penalty_number, editPenaltyData.penalty_custom)
+                })
+            });
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'تعذر تحديث السجل');
+            }
+            setEditPenaltyId(null);
+            await refreshLeaveSummary();
+            fetchRecords();
+        } catch (error) {
+            console.error(error);
+            alert(error.message || 'تعذر تحديث السجل');
+        } finally { setSaving(false); }
     };
 
     const handleSavePolicy = async (e) => {
@@ -530,18 +610,18 @@ export default function LeavesPage() {
                         </div>
                     </Card>
                 )}
-                <Card title="تسجيل الإجازات" className={styles.recordingCard}>
+                <Card title="تسجيل الإجازات والغياب" className={styles.recordingCard}>
                     <div className={styles.recordingInner}>
                         <form onSubmit={handleAdd} className={styles.recordForm}>
                             <div className={styles.fieldWrap}>
-                                <label className={styles.fieldLabel}>نوع الإجازة</label>
+                                <label className={styles.fieldLabel}>النوع</label>
                                 <select
                                     className={styles.leaveTypeSelect}
                                     value={newData.leave_type}
-                                    onChange={(e) => setNewData({ ...newData, leave_type: e.target.value })}
+                                    onChange={(e) => { const v = e.target.value; setNewData({ ...newData, leave_type: v, penalty_number: v === 'غياب عن العمل' ? newData.penalty_number : '', penalty_custom: v === 'غياب عن العمل' ? newData.penalty_custom : '' }); }}
                                     disabled={!canEdit}
                                 >
-                                    <option value="">اختر نوع الإجازة...</option>
+                                    <option value="">اختر النوع...</option>
                                     {leaveTypes.map(t => {
                                         let disabled = false;
                                         if (t === 'دوري') disabled = regularBalance <= 0;
@@ -550,10 +630,30 @@ export default function LeavesPage() {
                                         return <option key={t} value={t} disabled={disabled}>{t}</option>;
                                     })}
                                 </select>
+                                {newData.leave_type === 'غياب عن العمل' && (
+                                    <div className={styles.fieldWrap}>
+                                        <label className={styles.fieldLabel}>رقم الجزاء الموقع</label>
+                                        <select
+                                            className={styles.leaveTypeSelect}
+                                            value={newData.penalty_number}
+                                            onChange={(e) => { const v = e.target.value; setNewData({ ...newData, penalty_number: v, penalty_custom: v === 'رقم' ? newData.penalty_custom : '' }); }}
+                                            disabled={!canEdit}
+                                        >
+                                            <option value="">اختر حالة الجزاء...</option>
+                                            <option value="لم يتم توقيع الجزاء بعد">لم يتم توقيع الجزاء بعد</option>
+                                            <option value="حفظ">حفظ</option>
+                                            <option value="رقم">رقم</option>
+                                        </select>
+                                        {newData.penalty_number === 'رقم' && (
+                                            <FormField label="أدخل رقم الجزاء" type="number" value={newData.penalty_custom} onChange={(e) => setNewData({ ...newData, penalty_custom: e.target.value })} disabled={!canEdit} />
+                                        )}
+                                        {!canEdit && <span className={styles.readonlyNote}>وضع العرض فقط</span>}
+                                    </div>
+                                )}
                                 {!canEdit && <span className={styles.readonlyNote}>وضع العرض فقط</span>}
                                 {regularBalance <= 0 && <span className={styles.hint}>الرصيد الدوري منتهي</span>}
                                 {emergencyBalance <= 0 && <span className={styles.hint}>الرصيد الطارئ منتهي</span>}
-                                {hajjUsed && <span className={styles.hint}>الإجازة الحج مستخدمة مسبقاً (مرة واحدة مدى الحياة)</span>}
+                                {hajjUsed && <span className={styles.hint}>إجازة/ غياب الحج مستخدمة مسبقاً (مرة واحدة مدى الحياة)</span>}
                             </div>
                             <FormField label="تاريخ البدء" type="date" value={newData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} disabled={!canEdit} required />
                             <FormField label="تاريخ الانتهاء" type="date" value={newData.end_date} onChange={(e) => handleDateChange('end_date', e.target.value)} disabled={!canEdit} required />
@@ -562,7 +662,7 @@ export default function LeavesPage() {
                                 <FormField label="الملاحظات" type="textarea" value={newData.notes} onChange={(e) => setNewData({ ...newData, notes: e.target.value })} disabled={!canEdit} />
                             </div>
                             {canEdit ? (
-                                <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإرسال...' : 'إرسال طلب الإجازة'}</button>
+                                <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإرسال...' : 'إرسال طلب إجازة/ غياب'}</button>
                             ) : (
                                 <p className={styles.readonlyNote}>وضع العرض فقط</p>
                             )}
@@ -571,13 +671,15 @@ export default function LeavesPage() {
                             <table className={styles.table}>
                                 <thead>
                                     <tr>
+                                        <th>الكود</th>
                                         <th>النوع</th>
                                         <th>البداية</th>
                                         <th>النهاية</th>
                                         <th>المدة</th>
+                                        <th>رقم الجزاء</th>
                                         <th>المتبقي</th>
                                         <th>الحالة</th>
-                                        {canDelete && <th>الإجراءات</th>}
+                                        <th>الإجراءات</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -587,27 +689,91 @@ export default function LeavesPage() {
                                         const remaining = getRemainingDays(reg.end_date);
                                         return (
                                             <tr key={reg.leave_id}>
+                                                <td>{reg.leave_id}</td>
                                                 <td>{reg.leave_type}</td>
                                                 <td>{new Date(reg.start_date).toLocaleDateString('ar-EG')}</td>
                                                 <td>{new Date(reg.end_date).toLocaleDateString('ar-EG')}</td>
                                                 <td>{duration} يوم</td>
+                                                <td>
+                                                    {reg.penalty_number === 'رقم' && reg.penalty_custom ? reg.penalty_custom : reg.penalty_number || '—'}
+                                                </td>
                                                 <td>{remaining} يوم</td>
                                                 <td>
                                                     <span className={`${styles.statusBadge} ${styles[statusInfo.class]}`}>{statusInfo.text}</span>
                                                 </td>
-                                                {canDelete && (
-                                                    <td>
+                                                <td className={styles.actionsTd}>
+                                                    {canEdit && (
+                                                        <button onClick={() => handleEditPenalty(reg.leave_id)} className={styles.editBtn}>تعديل</button>
+                                                    )}
+                                                    {canDelete && (
                                                         <button onClick={() => handleDelete(reg.leave_id)} className={styles.delBtn}>حذف</button>
-                                                    </td>
-                                                )}
+                                                    )}
+                                                </td>
                                             </tr>
                                         );
                                     }) : (
-                                        <tr><td colSpan={canDelete ? "7" : "6"} className={styles.noData}>لا يوجد سجلات إجازات</td></tr>
+                                        <tr><td colSpan="9" className={styles.noData}>لا يوجد سجلات إجازات</td></tr>
                                     )}
                                 </tbody>
                             </table>
                         </div>
+                        {editPenaltyId && (
+                            <div className={styles.editPanel}>
+                                <h3 className={styles.subTitle}>تعديل سجل إجازة/ غياب</h3>
+                                <form className={styles.editForm} onSubmit={(e) => e.preventDefault()}>
+                                    <div className={styles.fieldWrap}>
+                                        <label className={styles.fieldLabel}>نوع إجازة/ غياب</label>
+                                        <select
+                                            className={styles.leaveTypeSelect}
+                                            value={editPenaltyData.leave_type}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                setEditPenaltyData({ ...editPenaltyData, leave_type: v, penalty_number: v === 'غياب عن العمل' ? editPenaltyData.penalty_number : '', penalty_custom: v === 'غياب عن العمل' ? editPenaltyData.penalty_custom : '' });
+                                            }}
+                                            disabled={!canEdit}
+                                        >
+                                            <option value="">اختر نوع إجازة/ غياب...</option>
+                                            {leaveTypes.map(t => {
+                                                let disabled = false;
+                                                if (t === 'دوري') disabled = regularBalance <= 0;
+                                                if (t === 'طارئة') disabled = emergencyBalance <= 0;
+                                                if (t === 'اداء مناسك حج') disabled = hajjUsed;
+                                                return <option key={t} value={t} disabled={disabled}>{t}</option>;
+                                            })}
+                                        </select>
+                                        {editPenaltyData.leave_type === 'غياب عن العمل' && (
+                                            <div className={styles.fieldWrap}>
+                                                <label className={styles.fieldLabel}>رقم الجزاء الموقع</label>
+                                                <select
+                                                    className={styles.leaveTypeSelect}
+                                                    value={editPenaltyData.penalty_number}
+                                                    onChange={(e) => { const v = e.target.value; setEditPenaltyData({ ...editPenaltyData, penalty_number: v, penalty_custom: v === 'رقم' ? editPenaltyData.penalty_custom : '' }); }}
+                                                    disabled={!canEdit}
+                                                >
+                                                    <option value="">اختر حالة الجزاء...</option>
+                                                    <option value="لم يتم توقيع الجزاء بعد">لم يتم توقيع الجزاء بعد</option>
+                                                    <option value="حفظ">حفظ</option>
+                                                    <option value="رقم">رقم</option>
+                                                </select>
+                                                {editPenaltyData.penalty_number === 'رقم' && (
+                                                    <FormField label="أدخل رقم الجزاء" type="number" value={editPenaltyData.penalty_custom} onChange={(e) => setEditPenaltyData({ ...editPenaltyData, penalty_custom: e.target.value })} disabled={!canEdit} />
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <FormField label="تاريخ البدء" type="date" value={editPenaltyData.start_date} onChange={(e) => setEditPenaltyData({ ...editPenaltyData, start_date: e.target.value })} disabled={!canEdit} required />
+                                    <FormField label="تاريخ الانتهاء" type="date" value={editPenaltyData.end_date} onChange={(e) => setEditPenaltyData({ ...editPenaltyData, end_date: e.target.value })} disabled={!canEdit} required />
+                                    <FormField label="المدة (بالأيام)" type="number" value={editPenaltyData.duration} onChange={(e) => setEditPenaltyData({ ...editPenaltyData, duration: e.target.value })} disabled={!canEdit} />
+                                    <div className={styles.fullWidth}>
+                                        <FormField label="الملاحظات" type="textarea" value={editPenaltyData.notes} onChange={(e) => setEditPenaltyData({ ...editPenaltyData, notes: e.target.value })} disabled={!canEdit} />
+                                    </div>
+                                    <div className={styles.editActions}>
+                                        <button type="button" className={styles.saveBtn} onClick={() => handleSavePenalty(editPenaltyId)} disabled={saving}>{saving ? 'جاري الحفظ...' : 'حفظ التعديل'}</button>
+                                        <button type="button" className={styles.delBtn} onClick={() => setEditPenaltyId(null)}>إلغاء</button>
+                                    </div>
+                                </form>
+                            </div>
+                        )}
                     </div>
                 </Card>
             </div>

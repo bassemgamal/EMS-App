@@ -6,16 +6,17 @@ import styles from './EmployeeHeader.module.css';
 
 const API = 'http://localhost:5001';
 
-const EmployeeHeader = ({ currentGrade }) => {
+const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
     const { activeEmployee, leaveSummary } = useEmployee();
     const [functionalStatus, setFunctionalStatus] = useState(null);
     const [statusLoading, setStatusLoading] = useState(false);
-
-    if (!activeEmployee) return null;
+    const [workSystem, setWorkSystem] = useState(null);
+    const employeeId = activeEmployee?.employee_id;
 
     useEffect(() => {
+        if (!employeeId) return;
         setStatusLoading(true);
-        apiFetch(`${API}/api/details/${activeEmployee.employee_id}/transfers`)
+        apiFetch(`${API}/api/details/${employeeId}/transfers`)
             .then(res => {
                 if (!res.ok) throw new Error('فشل تحميل الحالة');
                 return res.json();
@@ -26,12 +27,42 @@ const EmployeeHeader = ({ currentGrade }) => {
             })
             .catch(() => setFunctionalStatus(null))
             .finally(() => setStatusLoading(false));
-    }, [activeEmployee]);
+    }, [employeeId]);
 
-    const statusLabel = statusLoading ? 'جاري التحميل...' : (functionalStatus || activeEmployee.employment_status || '---');
+    useEffect(() => {
+        if (!employeeId) {
+            setWorkSystem(null);
+            return;
+        }
+
+        let isCurrentEmployee = true;
+        setWorkSystem(null);
+        apiFetch(`${API}/api/details/${employeeId}/job-details`)
+            .then(res => {
+                if (!res.ok) throw new Error('فشل تحميل نظام العمل');
+                return res.json();
+            })
+            .then(data => {
+                if (isCurrentEmployee) setWorkSystem(data?.work_system || null);
+            })
+            .catch(error => {
+                console.error('Failed to load work system:', error);
+                if (isCurrentEmployee) setWorkSystem(null);
+            });
+
+        return () => {
+            isCurrentEmployee = false;
+        };
+    }, [employeeId, jobDetailsVersion]);
+
+    const statusLabel = statusLoading ? 'جاري التحميل...' : (functionalStatus || activeEmployee?.employment_status || '---');
 
     const leaveStatus = leaveSummary?.activeLeaveStatus || 'لا يوجد';
+    const activeLeaveType = leaveSummary?.activeLeaveType;
     const hajjUsed = !!leaveSummary?.hajjUsed;
+    const absenceSummary = leaveSummary?.absenceSummary;
+
+    if (!activeEmployee) return null;
 
     return (
         <div className={styles.header}>
@@ -56,10 +87,30 @@ const EmployeeHeader = ({ currentGrade }) => {
                 <div className={styles.badge}>
                     الحالة: {statusLabel}
                 </div>
+                {workSystem && (
+                    <div className={styles.workSystemBadge}>
+                        نظام العمل: {workSystem}
+                    </div>
+                )}
                 <div className={styles.leaveBadge}>
-                    الإجازة: {leaveStatus}
+                    إجازة/ غياب: {leaveStatus === 'سارية' && activeLeaveType ? `${activeLeaveType} - ` : ''}{leaveStatus}
                     {hajjUsed && <span className={styles.hajjTag}>حج مستخدم</span>}
                 </div>
+                {!leaveSummary ? (
+                    <div className={styles.absenceBadge}>جاري تحميل مؤشر الغياب...</div>
+                ) : absenceSummary ? (
+                    <div
+                        className={`${styles.absenceBadge} ${absenceSummary.eligible ? styles.absenceEligible : ''}`}
+                        title={`الفترة: ${absenceSummary.periodStart} إلى ${absenceSummary.periodEnd}`}
+                    >
+                        غياب: {absenceSummary.totalDays}/30 يوم | متصل: {absenceSummary.longestConsecutiveDays}/15
+                        {absenceSummary.eligible && <span>يستحق الفصل</span>}
+                    </div>
+                ) : (
+                    <div className={styles.absenceBadge} title="حدد بداية ونهاية رصيد الإجازات لاحتساب الغياب">
+                        الغياب: فترة الرصيد غير محددة
+                    </div>
+                )}
             </div>
         </div>
     );

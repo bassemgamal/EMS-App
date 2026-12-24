@@ -11,6 +11,16 @@ import styles from './page.module.css';
 const API = 'http://localhost:5001';
 
 const TIME_BOUND_STATUSES = ['ندب', 'إعارة'];
+const SOURCE_WORKPLACE_CATEGORIES = {
+    'ندب': 'delegation_from_workplace',
+    'نقل': 'transfer_from_workplace',
+    'إعارة': 'loan_from_workplace'
+};
+const SOURCE_WORKPLACE_LABELS = {
+    'ندب': 'الجهة المنتدب منها',
+    'نقل': 'الجهة المنقول منها',
+    'إعارة': 'الجهة المعار منها'
+};
 
 export default function TransfersPage() {
     const { activeEmployee } = useEmployee();
@@ -28,6 +38,9 @@ export default function TransfersPage() {
     const [currentRegionOptions, setCurrentRegionOptions] = useState([]);
     const [internalDelegationGovernorateOptions, setInternalDelegationGovernorateOptions] = useState([]);
     const [internalDelegationRegionOptions, setInternalDelegationRegionOptions] = useState([]);
+    const [delegationSourceOptions, setDelegationSourceOptions] = useState([]);
+    const [transferSourceOptions, setTransferSourceOptions] = useState([]);
+    const [loanSourceOptions, setLoanSourceOptions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [hasFinalRecord, setHasFinalRecord] = useState(false);
@@ -36,10 +49,18 @@ export default function TransfersPage() {
     const canDelete = hasRole(['ADMIN']);
 
     const [formData, setFormData] = useState({
-        transfer_type: '', decision_number: '', transfer_date: '', to_workplace: '',
+        transfer_type: '', decision_number: '', transfer_date: '', from_workplace: '', to_workplace: '',
         governorate: 'القاهرة', region: '', decision_execution_date: '', end_date: '',
         delegation_type: 'داخلي', delegation_duration: ''
     });
+
+    const sourceWorkplaceOptions = formData.transfer_type === 'ندب'
+        ? delegationSourceOptions
+        : formData.transfer_type === 'نقل'
+            ? transferSourceOptions
+            : formData.transfer_type === 'إعارة'
+                ? loanSourceOptions
+                : [];
 
     const fetchRecords = async () => {
         if (!activeEmployee) return;
@@ -104,6 +125,18 @@ export default function TransfersPage() {
             .then(res => res.ok ? res.json() : [])
             .then(data => setInternalDelegationRegionOptions(Array.isArray(data) ? data : []))
             .catch(err => console.error('Failed to load internal delegation region options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=delegation_from_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setDelegationSourceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load delegation source options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=transfer_from_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setTransferSourceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load transfer source options:', err));
+        apiFetch(`${API}/api/reference-data/values?category=loan_from_workplace`)
+            .then(res => res.ok ? res.json() : [])
+            .then(data => setLoanSourceOptions(Array.isArray(data) ? data : []))
+            .catch(err => console.error('Failed to load loan source options:', err));
     }, [activeEmployee]);
 
     const handleChange = (key, value) => {
@@ -112,7 +145,7 @@ export default function TransfersPage() {
 
     const resetForm = () => {
         setFormData({
-            transfer_type: '', decision_number: '', transfer_date: '', to_workplace: '',
+            transfer_type: '', decision_number: '', transfer_date: '', from_workplace: '', to_workplace: '',
             governorate: 'القاهرة', region: '', decision_execution_date: '', end_date: '',
             delegation_type: 'داخلي', delegation_duration: ''
         });
@@ -125,6 +158,10 @@ export default function TransfersPage() {
 
         const isTimeBound = TIME_BOUND_STATUSES.includes(formData.transfer_type);
 
+        if (SOURCE_WORKPLACE_CATEGORIES[formData.transfer_type] && !formData.from_workplace) {
+            alert(`${SOURCE_WORKPLACE_LABELS[formData.transfer_type]} مطلوبة`);
+            return false;
+        }
         if (formData.transfer_type === 'نقل' && !formData.to_workplace) { alert('الجهة المنقول إليها مطلوبة'); return false; }
         if (formData.transfer_type === 'إعارة' && !formData.to_workplace) { alert('الجهة المعار إليها مطلوبة'); return false; }
         if (formData.transfer_type === 'ندب' && !formData.to_workplace) { alert('جهة الندب مطلوبة'); return false; }
@@ -234,6 +271,7 @@ export default function TransfersPage() {
                                 setFormData(previous => ({
                                     ...previous,
                                     transfer_type: transferType,
+                                    from_workplace: '',
                                     ...(previous.transfer_type === 'قائم بالعمل' || transferType === 'قائم بالعمل' ||
                                         previous.transfer_type === 'ندب' || transferType === 'ندب'
                                         ? { to_workplace: '', governorate: transferType === 'نقل' ? 'القاهرة' : '', region: '' }
@@ -243,6 +281,20 @@ export default function TransfersPage() {
                             required
                         />
                     </div>
+
+                    {SOURCE_WORKPLACE_CATEGORIES[formData.transfer_type] && (
+                        <div className={styles.grid}>
+                            <FormField
+                                disabled={!canEdit || !sourceWorkplaceOptions.length}
+                                label={SOURCE_WORKPLACE_LABELS[formData.transfer_type]}
+                                type="select"
+                                options={sourceWorkplaceOptions.map(o => ({ label: o.label || o.value, value: o.value }))}
+                                value={formData.from_workplace}
+                                onChange={(e) => handleChange('from_workplace', e.target.value)}
+                                required
+                            />
+                        </div>
+                    )}
 
                     {formData.transfer_type === 'قائم بالعمل' && (
                         <div className={styles.grid}>
@@ -449,7 +501,7 @@ export default function TransfersPage() {
                                     <td>{r.decision_number}</td>
                                     <td>{formatDate(r.transfer_date)}</td>
                                     <td>{r.transfer_type}</td>
-                                    <td>{r.transfer_type === 'قائم بالعمل' ? `${r.to_workplace || ''} - ${r.governorate || ''} - ${r.region || ''}` : r.transfer_type === 'نقل' ? `${r.to_workplace || ''} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `${r.to_workplace || ''} (${r.delegation_type || ''})${r.delegation_type === 'داخلي' ? ` - ${r.governorate || ''} - ${r.region || ''}` : ''} - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `${r.to_workplace || ''} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
+                                    <td>{r.transfer_type === 'قائم بالعمل' ? `${r.to_workplace || ''} - ${r.governorate || ''} - ${r.region || ''}` : r.transfer_type === 'نقل' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} (${r.delegation_type || ''})${r.delegation_type === 'داخلي' ? ` - ${r.governorate || ''} - ${r.region || ''}` : ''} - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
                                     {canDelete && <td><button onClick={() => handleDelete(r.transfer_id)} className={styles.delBtn}>حذف</button></td>}
                                 </tr>
                             )) : (
