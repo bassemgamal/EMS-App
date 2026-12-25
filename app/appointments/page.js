@@ -106,7 +106,7 @@ export default function AppointmentsPage() {
                 {loading ? <p>جاري التحميل...</p> : (
                     <div className={styles.grid}>
                         <FormField disabled={!canEdit} label="القرار" value={formData.appointment_decision} onChange={(e) => setFormData({ ...formData, appointment_decision: e.target.value })} />
-                        <FormField disabled={!canEdit} label="تاريخ القرار" type="date" value={formData.appointment_decision_date} onChange={(e) => setFormData({ ...formData, appointment_decision_date: e.target.value })} />
+                        <FormField disabled={!canEdit} label="تاريخ القرار/التعيين" type="date" value={formData.appointment_decision_date} onChange={(e) => setFormData({ ...formData, appointment_decision_date: e.target.value })} />
                         <FormField disabled={!canEdit} label="تاريخ استلام العمل" type="date" value={formData.work_start_date} onChange={(e) => setFormData({ ...formData, work_start_date: e.target.value })} />
                         <FormField disabled={!canEdit} label="تاريخ الالتحاق بالإدارة" type="date" value={formData.management_join_date} onChange={(e) => setFormData({ ...formData, management_join_date: e.target.value })} />
                         <FormField disabled={!canEdit} label="رقم البطاقة التأمينية" value={formData.insurance_card_number} onChange={(e) => setFormData({ ...formData, insurance_card_number: e.target.value })} />

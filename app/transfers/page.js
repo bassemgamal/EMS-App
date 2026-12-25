@@ -11,6 +11,16 @@ import styles from './page.module.css';
 const API = 'http://localhost:5001';
 
 const TIME_BOUND_STATUSES = ['ندب', 'إعارة'];
+const FINAL_STATUSES = [
+    'متوفي',
+    'معاش',
+    'انتهاء الخدمة للاستقالة',
+    'انتهاء الخدمة للعجز المرضي',
+    'انهاء خدمة للصالح العام',
+    'انتهاء خدمة للصالح العام',
+    'فصل من الخدمة',
+    'انتهاء الخدمة'
+];
 const SOURCE_WORKPLACE_CATEGORIES = {
     'ندب': 'delegation_from_workplace',
     'نقل': 'transfer_from_workplace',
@@ -44,6 +54,7 @@ export default function TransfersPage() {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [hasFinalRecord, setHasFinalRecord] = useState(false);
+    const [updatingExecutionId, setUpdatingExecutionId] = useState(null);
 
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
     const canDelete = hasRole(['ADMIN']);
@@ -51,7 +62,7 @@ export default function TransfersPage() {
     const [formData, setFormData] = useState({
         transfer_type: '', decision_number: '', transfer_date: '', from_workplace: '', to_workplace: '',
         governorate: 'القاهرة', region: '', decision_execution_date: '', end_date: '',
-        delegation_type: 'داخلي', delegation_duration: ''
+        delegation_type: 'داخلي', delegation_duration: '', is_executed: false
     });
 
     const sourceWorkplaceOptions = formData.transfer_type === 'ندب'
@@ -70,8 +81,7 @@ export default function TransfersPage() {
             const data = await res.json();
             const recordsData = Array.isArray(data) ? data : [];
             setRecords(recordsData);
-            const finalTypes = ['متوفي', 'انتهاء الخدمة للاستقالة', 'انتهاء الخدمة للعجز المرضي', 'معاش'];
-            setHasFinalRecord(recordsData.some((r) => finalTypes.includes(r.transfer_type)));
+            setHasFinalRecord(recordsData.some((r) => FINAL_STATUSES.includes(r.transfer_type)));
         } catch (error) { console.error('Fetch failed:', error); } finally { setLoading(false); }
     };
 
@@ -147,7 +157,7 @@ export default function TransfersPage() {
         setFormData({
             transfer_type: '', decision_number: '', transfer_date: '', from_workplace: '', to_workplace: '',
             governorate: 'القاهرة', region: '', decision_execution_date: '', end_date: '',
-            delegation_type: 'داخلي', delegation_duration: ''
+            delegation_type: 'داخلي', delegation_duration: '', is_executed: false
         });
     };
 
@@ -216,6 +226,29 @@ export default function TransfersPage() {
         } catch (error) { console.error('Delete failed:', error); }
     };
 
+    const handleExecutionChange = async (id, isExecuted) => {
+        if (!canEdit) return;
+        setUpdatingExecutionId(id);
+        try {
+            const res = await apiFetch(`${API}/api/details/${activeEmployee.employee_id}/transfers/${id}/execution`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_executed: isExecuted })
+            });
+            if (res.ok) {
+                await fetchRecords();
+            } else {
+                const err = await res.json().catch(() => ({ message: 'فشل تحديث حالة التنفيذ' }));
+                alert(err.message || 'فشل تحديث حالة التنفيذ');
+            }
+        } catch (error) {
+            console.error('Update execution status failed:', error);
+            alert('فشل تحديث حالة التنفيذ');
+        } finally {
+            setUpdatingExecutionId(null);
+        }
+    };
+
     if (!activeEmployee) return <div className={styles.container}><p>برجاء اختيار موظف أولاً من الصفحة الرئيسية.</p></div>;
 
     const isTimeBound = TIME_BOUND_STATUSES.includes(formData.transfer_type);
@@ -227,6 +260,10 @@ export default function TransfersPage() {
             case 'معاش': return 'تاريخ الإحالة';
             case 'انتهاء الخدمة للاستقالة': return 'تاريخ التنفيذ';
             case 'انتهاء الخدمة للعجز المرضي': return 'تاريخ التنفيذ';
+            case 'انهاء خدمة للصالح العام':
+            case 'انتهاء خدمة للصالح العام':
+            case 'فصل من الخدمة':
+            case 'انتهاء الخدمة': return 'تاريخ التنفيذ';
             default: return '';
         }
     };
@@ -281,6 +318,23 @@ export default function TransfersPage() {
                             required
                         />
                     </div>
+
+                    {['نقل', 'إعارة', 'ندب'].includes(formData.transfer_type) && (
+                        <div className={styles.grid}>
+                            <FormField
+                                disabled={!canEdit}
+                                label="حالة تنفيذ القرار"
+                                type="select"
+                                options={[
+                                    { label: 'لم ينفذ', value: 'false' },
+                                    { label: 'تم التنفيذ', value: 'true' }
+                                ]}
+                                value={formData.is_executed ? 'true' : 'false'}
+                                onChange={(e) => handleChange('is_executed', e.target.value === 'true')}
+                                required
+                            />
+                        </div>
+                    )}
 
                     {SOURCE_WORKPLACE_CATEGORIES[formData.transfer_type] && (
                         <div className={styles.grid}>
@@ -459,8 +513,7 @@ export default function TransfersPage() {
                         </div>
                     )}
 
-                    {(formData.transfer_type === 'متوفي' || formData.transfer_type === 'معاش' ||
-                      formData.transfer_type === 'انتهاء الخدمة للاستقالة' || formData.transfer_type === 'انتهاء الخدمة للعجز المرضي') && (
+                    {FINAL_STATUSES.includes(formData.transfer_type) && (
                         <div className={styles.grid}>
                             <FormField
                                 disabled={!canEdit}
@@ -474,7 +527,7 @@ export default function TransfersPage() {
 
                     {hasFinalRecord ? (
                         <p className={styles.readonlyNote}>
-                            لا يمكن إضافة سجل جديد: يوجد سجل نهائي سابق (متوفي / إنهاء خدمة / إحالة للتقاعد). يرجى حذفه أولاً.
+                            لا يمكن إضافة سجل جديد: يوجد سجل نهائي سابق (وفاة / معاش / إنهاء خدمة / فصل). يرجى حذفه أولاً.
                         </p>
                     ) : canEdit ? (
                         <button type="submit" className={styles.saveBtn} disabled={saving}>
@@ -491,6 +544,7 @@ export default function TransfersPage() {
                                 <th>رقم القرار</th>
                                 <th>التاريخ</th>
                                 <th>النوع</th>
+                                <th>حالة التنفيذ</th>
                                 <th>التفاصيل</th>
                                 {canDelete && <th>الإجراءات</th>}
                             </tr>
@@ -501,11 +555,28 @@ export default function TransfersPage() {
                                     <td>{r.decision_number}</td>
                                     <td>{formatDate(r.transfer_date)}</td>
                                     <td>{r.transfer_type}</td>
+                                    <td>
+                                        {['نقل', 'إعارة', 'ندب'].includes(r.transfer_type) ? (
+                                            canEdit ? (
+                                                <select
+                                                    className={styles.executionSelect}
+                                                    value={r.is_executed === 1 || r.is_executed === true ? 'true' : 'false'}
+                                                    disabled={updatingExecutionId === r.transfer_id}
+                                                    onChange={(e) => handleExecutionChange(r.transfer_id, e.target.value === 'true')}
+                                                >
+                                                    <option value="false">لم ينفذ</option>
+                                                    <option value="true">تم التنفيذ</option>
+                                                </select>
+                                            ) : (
+                                                r.is_executed === 1 || r.is_executed === true ? 'تم التنفيذ' : 'لم ينفذ'
+                                            )
+                                        ) : '-'}
+                                    </td>
                                     <td>{r.transfer_type === 'قائم بالعمل' ? `${r.to_workplace || ''} - ${r.governorate || ''} - ${r.region || ''}` : r.transfer_type === 'نقل' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} (${r.delegation_type || ''})${r.delegation_type === 'داخلي' ? ` - ${r.governorate || ''} - ${r.region || ''}` : ''} - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
                                     {canDelete && <td><button onClick={() => handleDelete(r.transfer_id)} className={styles.delBtn}>حذف</button></td>}
                                 </tr>
                             )) : (
-                                <tr><td colSpan={canDelete ? 5 : 4} className={styles.noData}>لا يوجد سجلات</td></tr>
+                                <tr><td colSpan={canDelete ? 6 : 5} className={styles.noData}>لا يوجد سجلات</td></tr>
                             )}
                         </tbody>
                     </table>

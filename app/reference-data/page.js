@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
@@ -7,6 +7,51 @@ import FormField from '@/components/FormField';
 import styles from './page.module.css';
 
 const API = 'http://localhost:5001';
+
+const categoryPageMap = {
+    assigned_work: 'jobDetails',
+    job_title: 'jobDetails',
+    work_system: 'jobDetails',
+    functional_status: 'transfers',
+    governorate: 'transfers',
+    current_workplace: 'transfers',
+    external_delegation_workplace: 'transfers',
+    transfer_workplace: 'transfers',
+    delegation_from_workplace: 'transfers',
+    transfer_destination: 'transfers',
+    transfer_from_workplace: 'transfers',
+    loan_workplace: 'transfers',
+    loan_from_workplace: 'transfers',
+    current_governorate: 'transfers',
+    internal_delegation_governorate: 'transfers',
+    transfer_governorate: 'transfers',
+    current_region: 'transfers',
+    internal_delegation_region: 'transfers',
+    transfer_region: 'transfers',
+    qualitative_group: 'grades',
+    qualification_type: 'qualifications',
+    qualification_specialization: 'qualifications',
+    qualification_issuer: 'qualifications',
+    qualification_level: 'qualifications',
+    course_name: 'qualifications',
+    course_organization: 'qualifications',
+    course_result: 'qualifications',
+    evaluation_approver: 'performance',
+    reward_type: 'rewards',
+    penalty_type: 'rewards',
+    leave_type: 'leaves'
+};
+
+const categoryPages = [
+    { key: 'jobDetails', label: 'بيانات الوظيفة', color: 'jobDetailsGroup' },
+    { key: 'transfers', label: 'الحالة الوظيفية', color: 'transfersGroup' },
+    { key: 'grades', label: 'الدرجات الوظيفية', color: 'gradesGroup' },
+    { key: 'qualifications', label: 'المؤهلات العلمية', color: 'qualificationsGroup' },
+    { key: 'performance', label: 'تقييم الأداء', color: 'performanceGroup' },
+    { key: 'rewards', label: 'المكافآت والجزاءات', color: 'rewardsGroup' },
+    { key: 'leaves', label: 'الإجازات', color: 'leavesGroup' },
+    { key: 'other', label: 'تصنيفات غير مرتبطة بصفحة', color: 'otherGroup' }
+];
 
 export default function ReferenceDataPage() {
     const { hasRole } = useAuth();
@@ -28,6 +73,12 @@ export default function ReferenceDataPage() {
     const [valOpen, setValOpen] = useState(false);
 
     const selectedCategory = categories.find(c => c.id == selectedCategoryId) || null;
+    const categoriesByPage = categories.reduce((groups, category) => {
+        const pageKey = categoryPageMap[category.code] || 'other';
+        if (!groups[pageKey]) groups[pageKey] = [];
+        groups[pageKey].push(category);
+        return groups;
+    }, {});
 
     useEffect(() => {
         if (!canManage) return;
@@ -206,14 +257,26 @@ export default function ReferenceDataPage() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {categories.map(c => (
-                                            <tr key={c.id}>
-                                                <td>{c.name}</td>
-                                                <td className={styles.codeCell}>{c.code}</td>
-                                                <td><span className={`${styles.badge} ${c.is_active ? styles.active : styles.inactive}`}>{c.is_active ? 'نشط' : 'معطل'}</span></td>
-                                                <td><button onClick={() => loadValues(c.id)} className={styles.viewBtn}>عرض القيم</button></td>
-                                            </tr>
-                                        ))}
+                                        {categoryPages.map(page => {
+                                            const pageCategories = categoriesByPage[page.key];
+                                            if (!pageCategories?.length) return null;
+
+                                            return (
+                                                <Fragment key={page.key}>
+                                                    <tr className={`${styles.groupHeader} ${styles[page.color]}`}>
+                                                        <th colSpan="4">{page.label}</th>
+                                                    </tr>
+                                                    {pageCategories.map(c => (
+                                                        <tr key={c.id} className={`${styles.categoryRow} ${styles[page.color]}`}>
+                                                            <td>{c.name}</td>
+                                                            <td className={styles.codeCell}>{c.code}</td>
+                                                            <td><span className={`${styles.badge} ${c.is_active ? styles.active : styles.inactive}`}>{c.is_active ? 'نشط' : 'معطل'}</span></td>
+                                                            <td><button onClick={() => loadValues(c.id)} className={styles.viewBtn}>عرض القيم</button></td>
+                                                        </tr>
+                                                    ))}
+                                                </Fragment>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             )

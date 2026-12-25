@@ -1,0 +1,124 @@
+.container {
+    max-width: 1100px;
+    margin: 0 auto;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.5rem;
+}
+
+.fullWidth {
+    grid-column: span 2;
+}
+
+.saveBtn {
+    grid-column: span 2;
+    background: var(--primary);
+    color: white;
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+}
+
+.readonlyNote {
+    grid-column: span 2;
+    color: var(--text-secondary);
+}
+
+.tableResponsive {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.table th,
+.table td {
+    padding: 1rem;
+    text-align: left;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.delBtn {
+    color: #ef4444;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.delBtn:hover {
+    text-decoration: underline;
+}
+
+.noData {
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.statusCard {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.statusCard.required {
+    border-color: #dc2626;
+    background: rgba(220, 38, 38, 0.07);
+}
+
+.statusCard.notRequired {
+    border-color: #16a34a;
+    background: rgba(22, 163, 74, 0.07);
+}
+
+.statusIcon {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--primary);
+    color: white;
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.statusTitle {
+    margin: 0 0 0.35rem;
+}
+
+.statusReason,
+.statusDetail {
+    margin: 0.15rem 0;
+    color: var(--text-secondary);
+}
+
+.statusDetails {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    margin-top: 1rem;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
+
+    .fullWidth,
+    .saveBtn,
+    .readonlyNote {
+        grid-column: span 1;
+    }
+}

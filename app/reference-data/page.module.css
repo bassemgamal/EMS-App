@@ -47,6 +47,55 @@
     background: var(--bg-main);
 }
 
+.groupHeader th {
+    color: var(--group-color);
+    background: color-mix(in srgb, var(--group-color) 16%, var(--bg-main));
+    border-bottom: 1px solid color-mix(in srgb, var(--group-color) 40%, var(--border-color));
+    border-inline-start: 4px solid var(--group-color);
+    font-size: 0.95rem;
+    padding: 0.8rem 0.75rem;
+}
+
+.categoryRow td {
+    background: color-mix(in srgb, var(--group-color) 4%, var(--bg-card));
+}
+
+.categoryRow td:first-child {
+    border-inline-start: 3px solid var(--group-color);
+}
+
+.jobDetailsGroup {
+    --group-color: #3b82f6;
+}
+
+.transfersGroup {
+    --group-color: #8b5cf6;
+}
+
+.gradesGroup {
+    --group-color: #f59e0b;
+}
+
+.qualificationsGroup {
+    --group-color: #14b8a6;
+}
+
+.performanceGroup {
+    --group-color: #ec4899;
+}
+
+.rewardsGroup {
+    --group-color: #f97316;
+}
+
+.leavesGroup {
+    --group-color: #06b6d4;
+}
+
+.otherGroup {
+    --group-color: #94a3b8;
+}
+
 .codeCell {
     font-family: monospace;
     font-size: 0.85rem;

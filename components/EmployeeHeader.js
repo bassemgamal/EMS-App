@@ -23,7 +23,12 @@ const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
             })
             .then(data => {
                 const records = Array.isArray(data) ? data : [];
-                setFunctionalStatus(records.length > 0 ? records[0].transfer_type : null);
+                const effectiveRecord = records.find((record) =>
+                    record.is_executed === 1
+                    || record.is_executed === true
+                    || !['نقل', 'إعارة', 'ندب'].includes(record.transfer_type)
+                );
+                setFunctionalStatus(effectiveRecord?.transfer_type || null);
             })
             .catch(() => setFunctionalStatus(null))
             .finally(() => setStatusLoading(false));
