@@ -1,0 +1,128 @@
+.btnRoot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: var(--transition);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.btnRoot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.btnRoot:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---- المقاسات ---- */
+.btnSm {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  border-radius: var(--radius-sm);
+}
+
+.btnMd {
+  padding: 0.55rem 1.1rem;
+  font-size: 0.875rem;
+}
+
+.btnLg {
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+}
+
+/* ---- الألوان الممتلئة ---- */
+.btnPrimary {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.btnDanger {
+  background: var(--danger);
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: #dc2626;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.btnSuccess {
+  background: var(--success);
+  color: #ffffff;
+}
+
+.btnSuccess:hover:not(:disabled) {
+  background: #16a34a;
+}
+
+.btnSecondary {
+  background: var(--secondary);
+  color: #ffffff;
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: var(--text-muted);
+}
+
+/* ---- شفاف (للجداول - تعديل/حذف) ---- */
+.btnGhost {
+  background: transparent;
+  color: var(--primary);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.875rem;
+  border-radius: var(--radius-sm);
+}
+
+.btnGhost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  text-decoration: underline;
+  color: var(--primary-hover);
+}
+
+.btnGhostDanger {
+  background: transparent;
+  color: var(--danger);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.875rem;
+  border-radius: var(--radius-sm);
+}
+
+.btnGhostDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  text-decoration: underline;
+  color: #dc2626;
+}
+
+/* ---- حدودية ---- */
+.btnOutline {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.btnOutline:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}

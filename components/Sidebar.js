@@ -8,6 +8,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
     const pathname = usePathname();
     const { hasRole } = useAuth();
     const canManageUsers = hasRole(['ADMIN', 'MANAGER']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
 
     const menuItems = [
         { name: 'المعلومات الأساسية', path: '/', icon: '👤' },
@@ -20,6 +21,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
         { name: 'المكافآت والجزاءات', path: '/rewards', icon: '🏆' },
         { name: 'إقرارات الذمة المالية', path: '/financial-declarations', icon: '💰' },
         { name: 'الإجازات', path: '/leaves', icon: '📅' },
+        ...(canArchive ? [{ name: 'أرشفة', path: '/archive', icon: '🗄️' }] : []),
         { name: 'التقارير والإحصائيات', path: '/reports', icon: '📊' },
         ...(canManageUsers ? [{ name: 'البيانات المرجعية', path: '/reference-data', icon: '🗂️' }] : []),
         ...(canManageUsers ? [{ name: 'إدارة المستخدمين', path: '/users', icon: '🔐' }] : [])

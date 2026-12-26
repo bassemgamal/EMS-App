@@ -4,6 +4,8 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const API = 'http://localhost:5001';
@@ -241,7 +243,7 @@ export default function ReferenceDataPage() {
             <div className={styles.grid}>
                 <div className={styles.panel}>
                     <Card title="التصنيفات" actions={
-                        <button onClick={() => { setCatForm({ name: '', code: '' }); setCatOpen(true); }} className={styles.addBtn}>إضافة تصنيف</button>
+                        <Button onClick={() => { setCatForm({ name: '', code: '' }); setCatOpen(true); }} variant="primary" size="sm">إضافة تصنيف</Button>
                     }>
                         {loading ? <p className={styles.loading}>جاري التحميل...</p> : (
                             categories.length === 0 ? (
@@ -271,7 +273,7 @@ export default function ReferenceDataPage() {
                                                             <td>{c.name}</td>
                                                             <td className={styles.codeCell}>{c.code}</td>
                                                             <td><span className={`${styles.badge} ${c.is_active ? styles.active : styles.inactive}`}>{c.is_active ? 'نشط' : 'معطل'}</span></td>
-                                                            <td><button onClick={() => loadValues(c.id)} className={styles.viewBtn}>عرض القيم</button></td>
+                                                            <td><Button onClick={() => loadValues(c.id)} variant="outline" size="sm">عرض القيم</Button></td>
                                                         </tr>
                                                     ))}
                                                 </Fragment>
@@ -288,8 +290,8 @@ export default function ReferenceDataPage() {
                                     <FormField label="اسم التصنيف" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} required />
                                     <FormField label="رمز التصنيف (مثال: assigned_work)" value={catForm.code} onChange={(e) => setCatForm({ ...catForm, code: e.target.value })} required />
                                     <div className={styles.formActions}>
-                                        <button type="submit" className={styles.saveBtn} disabled={savingCategory}>{savingCategory ? 'جاري الحفظ...' : 'حفظ التصنيف'}</button>
-                                        <button type="button" onClick={() => setCatOpen(false)} className={styles.cancelBtn}>إلغاء</button>
+                                        <Button type="submit" variant="primary" size="md" disabled={savingCategory}>{savingCategory ? 'جاري الحفظ...' : 'حفظ التصنيف'}</Button>
+                                        <Button type="button" variant="outline" size="md" onClick={() => setCatOpen(false)}>إلغاء</Button>
                                     </div>
                                 </form>
                             </div>
@@ -300,7 +302,7 @@ export default function ReferenceDataPage() {
                 <div className={styles.panel}>
                     <Card title={selectedCategory ? `قيم التصنيف: ${selectedCategory.name}` : 'اختر تصنيفًا لعرض قيمه'} actions={
                         selectedCategory ? (
-                            <button onClick={() => { setValForm({ category_id: selectedCategory.id, value: '', label: '', is_active: 1, sort_order: 0 }); setEditingValueId(null); setValOpen(true); }} className={styles.addBtn}>إضافة قيمة</button>
+                            <Button onClick={() => { setValForm({ category_id: selectedCategory.id, value: '', label: '', is_active: 1, sort_order: 0 }); setEditingValueId(null); setValOpen(true); }} variant="primary" size="sm">إضافة قيمة</Button>
                         ) : null
                     }>
                         {!selectedCategory ? (
@@ -329,9 +331,9 @@ export default function ReferenceDataPage() {
                                                         <td>{v.sort_order ?? 0}</td>
                                                         <td><span className={`${styles.badge} ${v.is_active ? styles.active : styles.inactive}`}>{v.is_active ? 'نشط' : 'معطل'}</span></td>
                                                         <td className={styles.actionsCell}>
-                                                            <button onClick={() => openEditValue(v)} className={styles.editBtn}>تعديل</button>
-                                                            <button onClick={() => handleToggleValue(v)} className={styles.toggleBtn}>{v.is_active ? 'تعطيل' : 'تفعيل'}</button>
-                                                            <button onClick={() => handleDeleteValue(v.id)} className={styles.delBtn} disabled={deletingId === v.id}>{deletingId === v.id ? 'جاري الحذف...' : 'حذف'}</button>
+                                                            <Button onClick={() => openEditValue(v)} variant="success" size="sm">تعديل</Button>
+                                                            <Button onClick={() => handleToggleValue(v)} variant="outline" size="sm">{v.is_active ? 'تعطيل' : 'تفعيل'}</Button>
+                                                            <Button onClick={() => handleDeleteValue(v.id)} variant="danger" size="sm" disabled={deletingId === v.id}>{deletingId === v.id ? 'جاري الحذف...' : 'حذف'}</Button>
                                                         </td>
                                                     </tr>
                                                 ))}
@@ -352,8 +354,8 @@ export default function ReferenceDataPage() {
                                                 </label>
                                             </div>
                                             <div className={styles.formActions}>
-                                                <button type="submit" className={styles.saveBtn} disabled={savingValue}>{savingValue ? 'جاري الحفظ...' : editingValueId ? 'تعديل القيمة' : 'إضافة القيمة'}</button>
-                                                <button type="button" onClick={() => setValOpen(false)} className={styles.cancelBtn}>إلغاء</button>
+                                                <Button type="submit" variant="primary" size="md" disabled={savingValue}>{savingValue ? 'جاري الحفظ...' : editingValueId ? 'تعديل القيمة' : 'إضافة القيمة'}</Button>
+                                                <Button type="button" variant="outline" size="md" onClick={() => setValOpen(false)}>إلغاء</Button>
                                             </div>
                                         </form>
                                     </div>
@@ -363,6 +365,8 @@ export default function ReferenceDataPage() {
                     </Card>
                 </div>
             </div>
+
+            <ArchivePanel open sourceModule="reference-data" loadOnMount={false} />
         </div>
     );
 }

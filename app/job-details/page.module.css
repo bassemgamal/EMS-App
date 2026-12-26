@@ -52,3 +52,53 @@
 .periodsTable tr:last-child td {
     border-bottom: none;
 }
+
+.archiveStatus {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 0.25rem 0.65rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.archiveStatusDraft {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.archiveStatusPending {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.archiveStatusRejected {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.archiveStatusApproved {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.archiveStatusArchived {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+.archiveStatusDeleted {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.archiveStatusEmpty {
+    background: var(--bg-main);
+    color: var(--text-muted);
+}
+
+.archiveStatusError {
+    color: var(--danger);
+    font-size: 0.75rem;
+}

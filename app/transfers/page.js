@@ -1,11 +1,14 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
+import { printArchiveDocument } from '@/utils/printArchiveDocument';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const API = 'http://localhost:5001';
@@ -31,10 +34,40 @@ const SOURCE_WORKPLACE_LABELS = {
     'نقل': 'الجهة المنقول منها',
     'إعارة': 'الجهة المعار منها'
 };
+const TRANSFER_ARCHIVE_CATEGORIES = {
+    'قائم بالعمل': 'job-receipt',
+    'نقل': 'transfer',
+    'إعارة': 'secondment',
+    'ندب': 'delegation',
+    'متوفي': 'end-of-service',
+    'معاش': 'end-of-service',
+    'انتهاء الخدمة للاستقالة': 'resignation',
+    'انتهاء الخدمة للعجز المرضي': 'end-of-service',
+    'انهاء خدمة للصالح العام': 'separation',
+    'انتهاء خدمة للصالح العام': 'separation',
+    'فصل من الخدمة': 'separation',
+    'انتهاء الخدمة': 'end-of-service'
+};
+const ARCHIVE_STATUS_LABELS = {
+    draft: 'مسودة',
+    'pending-review': 'قيد المراجعة',
+    rejected: 'مرفوضة',
+    approved: 'معتمدة',
+    archived: 'مؤرشفة',
+    deleted: 'محذوفة'
+};
+const ARCHIVE_STATUS_COLORS = {
+    draft: '#92400e',
+    'pending-review': '#1d4ed8',
+    rejected: '#b91c1c',
+    approved: '#166534',
+    archived: '#3730a3',
+    deleted: '#475569'
+};
 
 export default function TransfersPage() {
     const { activeEmployee } = useEmployee();
-    const { hasRole } = useAuth();
+    const { user, hasRole } = useAuth();
     const [records, setRecords] = useState([]);
     const [statusOptions, setStatusOptions] = useState([]);
     const [workplaceOptions, setWorkplaceOptions] = useState([]);
@@ -55,9 +88,17 @@ export default function TransfersPage() {
     const [saving, setSaving] = useState(false);
     const [hasFinalRecord, setHasFinalRecord] = useState(false);
     const [updatingExecutionId, setUpdatingExecutionId] = useState(null);
+    const [deletingTransferId, setDeletingTransferId] = useState(null);
+    const [archiveDocuments, setArchiveDocuments] = useState([]);
+    const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
+    const [archiveStatusError, setArchiveStatusError] = useState(null);
+    const [archiveModal, setArchiveModal] = useState(null);
 
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
     const canDelete = hasRole(['ADMIN']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
+    const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
+    const showActions = canDelete || canArchive;
 
     const [formData, setFormData] = useState({
         transfer_type: '', decision_number: '', transfer_date: '', from_workplace: '', to_workplace: '',
@@ -84,6 +125,54 @@ export default function TransfersPage() {
             setHasFinalRecord(recordsData.some((r) => FINAL_STATUSES.includes(r.transfer_type)));
         } catch (error) { console.error('Fetch failed:', error); } finally { setLoading(false); }
     };
+
+    const loadTransferArchiveDocuments = useCallback(async () => {
+        const employeeId = activeEmployee?.employee_id;
+        if (!employeeId || !canArchive) {
+            setArchiveDocuments([]);
+            setArchiveStatusLoading(false);
+            setArchiveStatusError(null);
+            return;
+        }
+
+        setArchiveStatusLoading(true);
+        setArchiveStatusError(null);
+        try {
+            const categoryCodes = [...new Set(Object.values(TRANSFER_ARCHIVE_CATEGORIES))];
+            const responses = await Promise.all(categoryCodes.map((categoryCode) => (
+                apiFetch(`${API}/api/archive/${employeeId}/documents?category_code=${categoryCode}`)
+            )));
+            const documents = [];
+            for (const response of responses) {
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.message || 'فشل تحميل مستندات الأرشيف');
+                }
+                const data = await response.json();
+                if (!Array.isArray(data) && !Array.isArray(data?.documents)) {
+                    throw new Error('استجابة مستندات الأرشيف غير صالحة');
+                }
+                documents.push(...(Array.isArray(data) ? data : data.documents));
+            }
+            setArchiveDocuments(documents.filter((document) => document.source_module === 'transfers'));
+        } catch (error) {
+            console.error('Failed to load transfer archive documents:', error);
+            setArchiveStatusError('تعذر تحميل حالة الأرشفة');
+        } finally {
+            setArchiveStatusLoading(false);
+        }
+    }, [activeEmployee?.employee_id, canArchive]);
+
+    const getTransferArchiveDocument = (record, categoryCode) => archiveDocuments.find((document) => (
+        document.source_module === 'transfers'
+        && String(document.source_record_id) === String(record.transfer_id)
+        && document.category_code === categoryCode
+    ));
+
+    const canModifyArchiveDocument = (document) => (
+        ['draft', 'pending-review', 'rejected'].includes(document.status)
+        && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
+    );
 
     useEffect(() => {
         fetchRecords();
@@ -148,6 +237,10 @@ export default function TransfersPage() {
             .then(data => setLoanSourceOptions(Array.isArray(data) ? data : []))
             .catch(err => console.error('Failed to load loan source options:', err));
     }, [activeEmployee]);
+
+    useEffect(() => {
+        loadTransferArchiveDocuments();
+    }, [loadTransferArchiveDocuments]);
 
     const handleChange = (key, value) => {
         setFormData({ ...formData, [key]: value });
@@ -219,11 +312,25 @@ export default function TransfersPage() {
 
     const handleDelete = async (id) => {
         if (!canDelete) return;
-        if (!confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
+        if (!window.confirm(`تحذير: سيتم حذف سجل التحويل رقم ${id} نهائيًا، وحذف جميع مستندات وملفات الأرشيف المرتبطة به. لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟`)) return;
+        setDeletingTransferId(id);
         try {
             const res = await apiFetch(`${API}/api/details/transfers/${id}`, { method: 'DELETE' });
-            if (res.ok) fetchRecords();
-        } catch (error) { console.error('Delete failed:', error); }
+            if (!res.ok) {
+                const errorData = await res.json().catch(() => ({}));
+                throw new Error(errorData.message || 'فشل حذف السجل والأرشيف المرتبط به.');
+            }
+            const result = await res.json();
+            await Promise.all([fetchRecords(), loadTransferArchiveDocuments()]);
+            alert(result.cleanupPending
+                ? 'تم حذف السجل ومستندات الأرشيف، لكن تعذر حذف بعض الملفات من وحدة التخزين؛ يرجى مراجعة مسؤول النظام.'
+                : `تم حذف سجل التحويل وجميع مستندات الأرشيف المرتبطة به نهائيًا (${result.archiveDocumentsDeleted} مستند).`);
+        } catch (error) {
+            console.error('Delete failed:', error);
+            alert(error.message || 'فشل حذف السجل والأرشيف المرتبط به.');
+        } finally {
+            setDeletingTransferId(null);
+        }
     };
 
     const handleExecutionChange = async (id, isExecuted) => {
@@ -273,14 +380,16 @@ export default function TransfersPage() {
     return (
         <div className={styles.container}>
             <EmployeeHeader />
-            <Card title="الحالة الوظيفية" actions={
-                canEdit ? (
-                    <span className={styles.readonlyNote}></span>
-                ) : (
-                    <span className={styles.readonlyNote}>وضع العرض فقط</span>
-                )
-            }>
-                <form onSubmit={handleAdd} className={styles.formSection}>
+<Card title="الحالة الوظيفية" actions={
+    canEdit ? (
+        <Button type="submit" variant="primary" size="md" disabled={saving} form="transfers-form">
+            {saving ? 'جاري الإضافة...' : 'إضافة الحالة الوظيفية'}
+        </Button>
+    ) : (
+        <span className={styles.readonlyNote}>وضع العرض فقط</span>
+    )
+}>
+    <form id="transfers-form" onSubmit={handleAdd} className={styles.formSection}>
                     <div className={styles.grid}>
                         <FormField
                             disabled={!canEdit}
@@ -529,10 +638,6 @@ export default function TransfersPage() {
                         <p className={styles.readonlyNote}>
                             لا يمكن إضافة سجل جديد: يوجد سجل نهائي سابق (وفاة / معاش / إنهاء خدمة / فصل). يرجى حذفه أولاً.
                         </p>
-                    ) : canEdit ? (
-                        <button type="submit" className={styles.saveBtn} disabled={saving}>
-                            {saving ? 'جاري الإضافة...' : 'إضافة الحالة الوظيفية'}
-                        </button>
                     ) : <p className={styles.readonlyNote}>وضع العرض فقط</p>}
                 </form>
 
@@ -541,47 +646,153 @@ export default function TransfersPage() {
                     <table className={styles.table}>
                         <thead>
                             <tr>
+                                <th>معرّف التحويل</th>
                                 <th>رقم القرار</th>
                                 <th>التاريخ</th>
                                 <th>النوع</th>
                                 <th>حالة التنفيذ</th>
                                 <th>التفاصيل</th>
-                                {canDelete && <th>الإجراءات</th>}
+                                <th>حالة الأرشفة</th>
+                                {showActions && <th>الإجراءات</th>}
                             </tr>
                         </thead>
                         <tbody>
-                            {records.length > 0 ? records.map(r => (
-                                <tr key={r.transfer_id}>
-                                    <td>{r.decision_number}</td>
-                                    <td>{formatDate(r.transfer_date)}</td>
-                                    <td>{r.transfer_type}</td>
-                                    <td>
-                                        {['نقل', 'إعارة', 'ندب'].includes(r.transfer_type) ? (
-                                            canEdit ? (
-                                                <select
-                                                    className={styles.executionSelect}
-                                                    value={r.is_executed === 1 || r.is_executed === true ? 'true' : 'false'}
-                                                    disabled={updatingExecutionId === r.transfer_id}
-                                                    onChange={(e) => handleExecutionChange(r.transfer_id, e.target.value === 'true')}
-                                                >
-                                                    <option value="false">لم ينفذ</option>
-                                                    <option value="true">تم التنفيذ</option>
-                                                </select>
+                            {records.length > 0 ? records.map((r) => {
+                                const archiveCategoryCode = TRANSFER_ARCHIVE_CATEGORIES[r.transfer_type];
+                                const archiveDocument = archiveCategoryCode
+                                    ? getTransferArchiveDocument(r, archiveCategoryCode)
+                                    : null;
+                                const canModifyDocument = archiveDocument && canModifyArchiveDocument(archiveDocument);
+                                const archiveStatusColor = archiveDocument
+                                    ? ARCHIVE_STATUS_COLORS[archiveDocument.status] || '#64748b'
+                                    : null;
+
+                                return (
+                                    <tr key={r.transfer_id}>
+                                        <td>{r.transfer_id}</td>
+                                        <td>{r.decision_number}</td>
+                                        <td>{formatDate(r.transfer_date)}</td>
+                                        <td>{r.transfer_type}</td>
+                                        <td>
+                                            {['نقل', 'إعارة', 'ندب'].includes(r.transfer_type) ? (
+                                                canEdit ? (
+                                                    <select
+                                                        className={styles.executionSelect}
+                                                        value={r.is_executed === 1 || r.is_executed === true ? 'true' : 'false'}
+                                                        disabled={updatingExecutionId === r.transfer_id}
+                                                        onChange={(e) => handleExecutionChange(r.transfer_id, e.target.value === 'true')}
+                                                    >
+                                                        <option value="false">لم ينفذ</option>
+                                                        <option value="true">تم التنفيذ</option>
+                                                    </select>
+                                                ) : (
+                                                    r.is_executed === 1 || r.is_executed === true ? 'تم التنفيذ' : 'لم ينفذ'
+                                                )
+                                            ) : '-'}
+                                        </td>
+                                        <td>{r.transfer_type === 'قائم بالعمل' ? `${r.to_workplace || ''} - ${r.governorate || ''} - ${r.region || ''}` : r.transfer_type === 'نقل' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} (${r.delegation_type || ''})${r.delegation_type === 'داخلي' ? ` - ${r.governorate || ''} - ${r.region || ''}` : ''} - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
+                                        <td>
+                                            {!archiveCategoryCode || !canArchive ? (
+                                                '—'
+                                            ) : archiveStatusLoading ? (
+                                                'جاري التحميل...'
+                                            ) : archiveStatusError ? (
+                                                <span style={{ color: 'var(--danger)' }}>{archiveStatusError}</span>
+                                            ) : archiveDocument ? (
+                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.25rem' }}>
+                                                    <span style={{ color: archiveStatusColor, background: '#f1f5f9', borderRadius: '999px', padding: '0.25rem 0.65rem', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                        {ARCHIVE_STATUS_LABELS[archiveDocument.status] || archiveDocument.status}
+                                                    </span>
+                                                    <small style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                        رقم الأرشيف: {archiveDocument.archive_number || `TRANSFER-${r.transfer_id}`}
+                                                    </small>
+                                                </div>
                                             ) : (
-                                                r.is_executed === 1 || r.is_executed === true ? 'تم التنفيذ' : 'لم ينفذ'
-                                            )
-                                        ) : '-'}
-                                    </td>
-                                    <td>{r.transfer_type === 'قائم بالعمل' ? `${r.to_workplace || ''} - ${r.governorate || ''} - ${r.region || ''}` : r.transfer_type === 'نقل' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - ${r.governorate || ''}` : r.transfer_type === 'ندب' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} (${r.delegation_type || ''})${r.delegation_type === 'داخلي' ? ` - ${r.governorate || ''} - ${r.region || ''}` : ''} - حتى ${formatDate(r.end_date)}` : r.transfer_type === 'إعارة' ? `من ${r.from_workplace || '---'} إلى ${r.to_workplace || '---'} - حتى ${formatDate(r.end_date)}` : r.decision_execution_date ? formatDate(r.decision_execution_date) : '-'}</td>
-                                    {canDelete && <td><button onClick={() => handleDelete(r.transfer_id)} className={styles.delBtn}>حذف</button></td>}
-                                </tr>
-                            )) : (
-                                <tr><td colSpan={canDelete ? 6 : 5} className={styles.noData}>لا يوجد سجلات</td></tr>
+                                                <span style={{ color: 'var(--text-muted)' }}>لا يوجد قرار مرفوع</span>
+                                            )}
+                                        </td>
+                                        {showActions && (
+                                            <td>
+                                                <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                    {canDelete && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="danger"
+                                                            size="sm"
+                                                            onClick={() => handleDelete(r.transfer_id)}
+                                                            disabled={deletingTransferId === r.transfer_id}
+                                                        >
+                                                            حذف
+                                                        </Button>
+                                                    )}
+                                                    {canArchive && archiveCategoryCode && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="sm"
+                                                            onClick={() => setArchiveModal({ record: r, categoryCode: archiveCategoryCode, document: null, mode: 'create' })}
+                                                        >
+                                                            أرشفة المستند
+                                                        </Button>
+                                                    )}
+                                                    {canArchive && canModifyDocument && (
+                                                        <>
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="sm"
+                                                                onClick={() => setArchiveModal({ record: r, categoryCode: archiveCategoryCode, document: archiveDocument, mode: 'append' })}
+                                                            >
+                                                                رفع ملف آخر
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => setArchiveModal({ record: r, categoryCode: archiveCategoryCode, document: archiveDocument, mode: 'edit' })}
+                                                            >
+                                                                {archiveDocument.status === 'draft' ? 'تعديل المسودة' : 'تعديل القرار'}
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                    {canArchive && archiveDocument && archiveDocument.status !== 'deleted' && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={() => printArchiveDocument(archiveDocument.document_id)}
+                                                        >
+                                                            طباعة
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        )}
+                                    </tr>
+                                );
+                            }) : (
+                                <tr><td colSpan={showActions ? 8 : 7} className={styles.noData}>لا يوجد سجلات</td></tr>
                             )}
                         </tbody>
                     </table>
                 </div>
             </Card>
+
+        {archiveModal && (
+            <ArchivePanel
+                key={`${archiveModal.mode}-${archiveModal.document?.document_id || archiveModal.record.transfer_id}`}
+                open
+                compactUpload
+                compactMode={archiveModal.mode}
+                existingDocument={archiveModal.document}
+                sourceModule="transfers"
+                categoryCode={archiveModal.categoryCode}
+                sourceRecordId={archiveModal.record.transfer_id}
+                loadOnMount={false}
+                onUploaded={loadTransferArchiveDocuments}
+                onClose={() => setArchiveModal(null)}
+            />
+        )}
         </div>
     );
 }

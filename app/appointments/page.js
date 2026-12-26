@@ -6,6 +6,8 @@ import { apiFetch } from '@/utils/api';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 export default function AppointmentsPage() {
@@ -98,9 +100,9 @@ export default function AppointmentsPage() {
             <EmployeeHeader />
             <Card title="بيانات التعيين والتأمينات" actions={
                 canEdit ? (
-                    <button onClick={handleSave} className={styles.saveBtn} disabled={saving}>
+                    <Button onClick={handleSave} variant="primary" size="md" disabled={saving}>
                         {saving ? 'جاري الحفظ...' : 'حفظ التغييرات'}
-                    </button>
+                    </Button>
                 ) : <span className={styles.readonlyNote}>وضع العرض فقط</span>
             }>
                 {loading ? <p>جاري التحميل...</p> : (
@@ -116,9 +118,9 @@ export default function AppointmentsPage() {
             </Card>
             <Card title="الموقف من التجنيد" actions={
                 canEdit ? (
-                    <button onClick={handleSave} className={styles.saveBtn} disabled={saving}>
+                    <Button onClick={handleSave} variant="primary" size="md" disabled={saving}>
                         {saving ? 'جاري الحفظ...' : 'حفظ'}
-                    </button>
+                    </Button>
                 ) : <span className={styles.readonlyNote}>وضع العرض فقط</span>
             }>
                 {loading ? <p>جاري التحميل...</p> : (
@@ -180,6 +182,8 @@ export default function AppointmentsPage() {
                     </div>
                 )}
             </Card>
+
+        <ArchivePanel open sourceModule="appointments" categoryCode="appointment" loadOnMount={false} />
         </div>
     );
 }

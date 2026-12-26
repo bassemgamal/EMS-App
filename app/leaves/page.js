@@ -1,14 +1,36 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
+import { printArchiveDocument } from '@/utils/printArchiveDocument';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const API = 'http://localhost:5001';
+const ARCHIVE_STATUS_LABELS = {
+    draft: 'مسودة',
+    'pending-review': 'قيد المراجعة',
+    rejected: 'مرفوضة',
+    approved: 'معتمدة',
+    archived: 'مؤرشفة',
+    deleted: 'محذوفة'
+};
+const ARCHIVE_STATUS_COLORS = {
+    draft: '#92400e',
+    'pending-review': '#1d4ed8',
+    rejected: '#b91c1c',
+    approved: '#166534',
+    archived: '#3730a3',
+    deleted: '#475569'
+};
+const getLeaveArchiveCategoryCode = (leaveType) => (
+    leaveType === 'غياب عن العمل' ? 'absence' : 'leave'
+);
 
 const toPolicyForm = (policy) => ({
     balance_year_start: formatDateInput(policy?.balance_year_start),
@@ -135,13 +157,19 @@ const resolvePenaltyNumber = (leaveType, penaltyNumber, penaltyCustom) => {
 
 export default function LeavesPage() {
     const { activeEmployee, leaveSummary, leaveSummaryError, refreshLeaveSummary } = useEmployee();
-    const { hasRole } = useAuth();
+    const { user, hasRole } = useAuth();
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
     const canDelete = hasRole(['ADMIN']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
 
     const [records, setRecords] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [archiveDocuments, setArchiveDocuments] = useState([]);
+    const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
+    const [archiveStatusError, setArchiveStatusError] = useState(null);
+    const [archiveModal, setArchiveModal] = useState(null);
+    const [deletingLeaveId, setDeletingLeaveId] = useState(null);
     const [editPenaltyId, setEditPenaltyId] = useState(null);
     const [editPenaltyData, setEditPenaltyData] = useState({ penalty_number: '', penalty_custom: '' });
     const [leaveTypes, setLeaveTypes] = useState([]);
@@ -192,9 +220,63 @@ export default function LeavesPage() {
         } catch (error) { console.error(error); } finally { setLoading(false); }
     };
 
+    const loadArchiveDocuments = useCallback(async () => {
+        const employeeId = activeEmployee?.employee_id;
+        if (!employeeId || !canArchive) {
+            setArchiveDocuments([]);
+            setArchiveStatusLoading(false);
+            setArchiveStatusError(null);
+            return;
+        }
+
+        setArchiveStatusLoading(true);
+        setArchiveStatusError(null);
+        try {
+            const responses = await Promise.all(['leave', 'absence'].map((categoryCode) => (
+                apiFetch(`${API}/api/archive/${employeeId}/documents?category_code=${categoryCode}`)
+            )));
+            const documents = [];
+            for (const response of responses) {
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.message || 'فشل تحميل مستندات الأرشيف');
+                }
+                const data = await response.json();
+                if (!Array.isArray(data) && !Array.isArray(data?.documents)) {
+                    throw new Error('استجابة مستندات الأرشيف غير صالحة');
+                }
+                documents.push(...(Array.isArray(data) ? data : data.documents));
+            }
+            setArchiveDocuments(documents.filter((document) => document.source_module === 'leaves'));
+        } catch (error) {
+            console.error('Failed to load leave archive documents:', error);
+            setArchiveStatusError('تعذر تحميل حالة الأرشفة');
+        } finally {
+            setArchiveStatusLoading(false);
+        }
+    }, [activeEmployee?.employee_id, canArchive]);
+
     useEffect(() => {
         if (activeEmployee) fetchRecords();
     }, [activeEmployee]);
+
+    useEffect(() => {
+        loadArchiveDocuments();
+    }, [loadArchiveDocuments]);
+
+    const getArchiveDocument = (record) => {
+        const categoryCode = getLeaveArchiveCategoryCode(record.leave_type);
+        return archiveDocuments.find((document) => (
+            document.source_module === 'leaves'
+            && String(document.source_record_id) === String(record.leave_id)
+            && document.category_code === categoryCode
+        ));
+    };
+
+    const canModifyArchiveDocument = (document) => (
+        ['draft', 'pending-review', 'rejected'].includes(document.status)
+        && (hasRole(['MANAGER', 'ADMIN']) || String(document.created_by) === String(user?.id ?? user?.employee_id))
+    );
 
     useEffect(() => {
         if (!activeEmployee) return;
@@ -368,12 +450,26 @@ export default function LeavesPage() {
 
     const handleDelete = async (id) => {
         if (!canDelete) return;
-        if (!confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
+        if (!confirm('سيتم حذف سجل الإجازة وملفات أرشيفه المرتبطة نهائيًا، مع استعادة الرصيد إن كان مستحقًا. هل تريد المتابعة؟')) return;
+        setDeletingLeaveId(id);
         try {
-            await apiFetch(`${API}/api/details/${activeEmployee.employee_id}/leaves/${id}`, { method: 'DELETE' });
+            const response = await apiFetch(`${API}/api/details/${activeEmployee.employee_id}/leaves/${id}`, { method: 'DELETE' });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل حذف سجل الإجازة');
+                return;
+            }
+            alert(result.cleanupPending
+                ? 'تم حذف السجل والأرشيف واستعادة الرصيد، لكن تعذر تنظيف بعض الملفات؛ يرجى مراجعة مسؤول النظام.'
+                : 'تم حذف سجل الإجازة وملفات الأرشيف المرتبطة به.');
             await refreshLeaveSummary();
-            fetchRecords();
-        } catch (error) { console.error(error); }
+            await Promise.all([fetchRecords(), loadArchiveDocuments()]);
+        } catch (error) {
+            console.error(error);
+            alert(`فشل حذف سجل الإجازة: ${error.message}`);
+        } finally {
+            setDeletingLeaveId(null);
+        }
     };
 
     const handleEditPenalty = async (id) => {
@@ -549,15 +645,16 @@ export default function LeavesPage() {
                     <Card
                         title="إعدادات الإجازات"
                         actions={
-                            <button
+                            <Button
                                 type="button"
-                                className={styles.settingsToggleBtn}
+                                variant="primary"
+                                size="md"
                                 aria-expanded={settingsVisible}
                                 aria-controls="leave-settings-content"
                                 onClick={() => setSettingsVisible(visible => !visible)}
                             >
                                 {settingsVisible ? 'إخفاء الإعدادات' : 'إظهار الإعدادات'}
-                            </button>
+                            </Button>
                         }
                     >
                         <div id="leave-settings-content" hidden={!settingsVisible}>
@@ -587,8 +684,8 @@ export default function LeavesPage() {
                                         <FormField label="طارئة عمر 50+" type="number" value={policyData.tier_age_50_plus_emergency} onChange={(e) => setPolicyData({ ...policyData, tier_age_50_plus_emergency: e.target.value })} disabled={!policyEditMode} />
                                     </form>
                                     <div className={styles.settingsActions}>
-                                        <button type="submit" form="leave-policy-form" className={styles.settingsSaveBtn} disabled={!policyEditMode || policySaving}>{policySaving ? 'جاري الحفظ...' : 'حفظ التعديلات'}</button>
-                                        <button type="button" className={styles.settingsSaveBtn} onClick={handleEnablePolicyEdit} disabled={policyEditMode || policySaving}>تعديل السياسة الحالية</button>
+                                        <Button type="submit" form="leave-policy-form" variant="primary" size="md" disabled={!policyEditMode || policySaving}>{policySaving ? 'جاري الحفظ...' : 'حفظ التعديلات'}</Button>
+                                        <Button type="button" variant="outline" size="md" onClick={handleEnablePolicyEdit} disabled={policyEditMode || policySaving}>تعديل السياسة الحالية</Button>
                                     </div>
                                 </div>
                                 <div className={styles.formPanel}>
@@ -602,17 +699,25 @@ export default function LeavesPage() {
                                         <FormField label="نهاية سنة الرصيد" type="date" value={balanceData.balance_year_end} onChange={(e) => setBalanceData({ ...balanceData, balance_year_end: e.target.value })} disabled={!balanceEditMode} />
                                     </form>
                                     <div className={styles.settingsActions}>
-                                        <button type="submit" form="leave-balance-form" className={styles.settingsSaveBtn} disabled={!balanceEditMode || balanceSaving}>{balanceSaving ? 'جاري الحفظ...' : 'حفظ رصيد الموظف'}</button>
-                                        <button type="button" className={styles.settingsSaveBtn} onClick={handleEnableBalanceEdit} disabled={balanceEditMode || balanceSaving}>تعديل رصيد الموظف</button>
+                                        <Button type="submit" form="leave-balance-form" variant="primary" size="md" disabled={!balanceEditMode || balanceSaving}>{balanceSaving ? 'جاري الحفظ...' : 'حفظ رصيد الموظف'}</Button>
+                                        <Button type="button" variant="outline" size="md" onClick={handleEnableBalanceEdit} disabled={balanceEditMode || balanceSaving}>تعديل رصيد الموظف</Button>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </Card>
                 )}
-                <Card title="تسجيل الإجازات والغياب" className={styles.recordingCard}>
-                    <div className={styles.recordingInner}>
-                        <form onSubmit={handleAdd} className={styles.recordForm}>
+<Card title="تسجيل الإجازات والغياب" className={styles.recordingCard} actions={
+    canEdit ? (
+        <Button type="submit" variant="primary" size="md" disabled={saving} form="leaves-form">
+            {saving ? 'جاري الإرسال...' : 'إرسال طلب إجازة/ غياب'}
+        </Button>
+    ) : (
+        <p className={styles.readonlyNote}>وضع العرض فقط</p>
+    )
+}>
+    <div className={styles.recordingInner}>
+        <form id="leaves-form" onSubmit={handleAdd} className={styles.recordForm}>
                             <div className={styles.fieldWrap}>
                                 <label className={styles.fieldLabel}>النوع</label>
                                 <select
@@ -661,17 +766,12 @@ export default function LeavesPage() {
                             <div className={styles.fullWidth}>
                                 <FormField label="الملاحظات" type="textarea" value={newData.notes} onChange={(e) => setNewData({ ...newData, notes: e.target.value })} disabled={!canEdit} />
                             </div>
-                            {canEdit ? (
-                                <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإرسال...' : 'إرسال طلب إجازة/ غياب'}</button>
-                            ) : (
-                                <p className={styles.readonlyNote}>وضع العرض فقط</p>
-                            )}
                         </form>
                         <div className={styles.tableWrap}>
                             <table className={styles.table}>
                                 <thead>
                                     <tr>
-                                        <th>الكود</th>
+                                        <th>معرّف السجل</th>
                                         <th>النوع</th>
                                         <th>البداية</th>
                                         <th>النهاية</th>
@@ -679,6 +779,7 @@ export default function LeavesPage() {
                                         <th>رقم الجزاء</th>
                                         <th>المتبقي</th>
                                         <th>الحالة</th>
+                                        {canArchive && <th>حالة الأرشفة</th>}
                                         <th>الإجراءات</th>
                                     </tr>
                                 </thead>
@@ -687,6 +788,9 @@ export default function LeavesPage() {
                                         const statusInfo = getLeaveStatus(reg.start_date, reg.end_date);
                                         const duration = calculateDuration(reg.start_date, reg.end_date);
                                         const remaining = getRemainingDays(reg.end_date);
+                                        const archiveCategoryCode = getLeaveArchiveCategoryCode(reg.leave_type);
+                                        const archiveDocument = canArchive ? getArchiveDocument(reg) : null;
+                                        const canModifyDocument = archiveDocument && canModifyArchiveDocument(archiveDocument);
                                         return (
                                             <tr key={reg.leave_id}>
                                                 <td>{reg.leave_id}</td>
@@ -701,18 +805,85 @@ export default function LeavesPage() {
                                                 <td>
                                                     <span className={`${styles.statusBadge} ${styles[statusInfo.class]}`}>{statusInfo.text}</span>
                                                 </td>
+                                                {canArchive && (
+                                                    <td>
+                                                        {archiveStatusLoading ? (
+                                                            'جاري التحميل...'
+                                                        ) : archiveStatusError ? (
+                                                            <span style={{ color: 'var(--danger)' }}>{archiveStatusError}</span>
+                                                        ) : archiveDocument ? (
+                                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.25rem' }}>
+                                                                <span style={{ color: ARCHIVE_STATUS_COLORS[archiveDocument.status] || '#64748b', background: '#f1f5f9', borderRadius: '999px', padding: '0.25rem 0.65rem', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                                    {ARCHIVE_STATUS_LABELS[archiveDocument.status] || archiveDocument.status}
+                                                                </span>
+                                                                <small style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                                    رقم الأرشيف: {archiveDocument.archive_number || `LEAVE-${reg.leave_id}`}
+                                                                </small>
+                                                            </div>
+                                                        ) : (
+                                                            <span style={{ color: 'var(--text-muted)' }}>لا يوجد مستند مؤرشف</span>
+                                                        )}
+                                                    </td>
+                                                )}
                                                 <td className={styles.actionsTd}>
                                                     {canEdit && (
-                                                        <button onClick={() => handleEditPenalty(reg.leave_id)} className={styles.editBtn}>تعديل</button>
+                                                        <Button onClick={() => handleEditPenalty(reg.leave_id)} variant="success" size="sm">تعديل</Button>
                                                     )}
                                                     {canDelete && (
-                                                        <button onClick={() => handleDelete(reg.leave_id)} className={styles.delBtn}>حذف</button>
+                                                        <Button
+                                                            onClick={() => handleDelete(reg.leave_id)}
+                                                            disabled={deletingLeaveId === reg.leave_id}
+                                                            variant="danger"
+                                                            size="sm"
+                                                        >
+                                                            {deletingLeaveId === reg.leave_id ? 'جاري الحذف...' : 'حذف'}
+                                                        </Button>
+                                                    )}
+                                                    {canArchive && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="sm"
+                                                            onClick={() => setArchiveModal({ record: reg, categoryCode: archiveCategoryCode, document: null, mode: 'create' })}
+                                                        >
+                                                            أرشفة الإجازة
+                                                        </Button>
+                                                    )}
+                                                    {canArchive && canModifyDocument && (
+                                                        <>
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="sm"
+                                                                onClick={() => setArchiveModal({ record: reg, categoryCode: archiveCategoryCode, document: archiveDocument, mode: 'append' })}
+                                                            >
+                                                                رفع ملف آخر
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => setArchiveModal({ record: reg, categoryCode: archiveCategoryCode, document: archiveDocument, mode: 'edit' })}
+                                                            >
+                                                                تعديل المسودة
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                    {canArchive && archiveDocument && archiveDocument.status !== 'deleted' && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={() => printArchiveDocument(archiveDocument.document_id)}
+                                                        >
+                                                            طباعة
+                                                        </Button>
                                                     )}
                                                 </td>
                                             </tr>
                                         );
                                     }) : (
-                                        <tr><td colSpan="9" className={styles.noData}>لا يوجد سجلات إجازات</td></tr>
+                                        <tr><td colSpan={9 + Number(canArchive)} className={styles.noData}>لا يوجد سجلات إجازات</td></tr>
                                     )}
                                 </tbody>
                             </table>
@@ -768,8 +939,8 @@ export default function LeavesPage() {
                                         <FormField label="الملاحظات" type="textarea" value={editPenaltyData.notes} onChange={(e) => setEditPenaltyData({ ...editPenaltyData, notes: e.target.value })} disabled={!canEdit} />
                                     </div>
                                     <div className={styles.editActions}>
-                                        <button type="button" className={styles.saveBtn} onClick={() => handleSavePenalty(editPenaltyId)} disabled={saving}>{saving ? 'جاري الحفظ...' : 'حفظ التعديل'}</button>
-                                        <button type="button" className={styles.delBtn} onClick={() => setEditPenaltyId(null)}>إلغاء</button>
+                                        <Button type="button" variant="primary" size="sm" onClick={() => handleSavePenalty(editPenaltyId)} disabled={saving}>{saving ? 'جاري الحفظ...' : 'حفظ التعديل'}</Button>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setEditPenaltyId(null)}>إلغاء</Button>
                                     </div>
                                 </form>
                             </div>
@@ -777,6 +948,22 @@ export default function LeavesPage() {
                     </div>
                 </Card>
             </div>
+
+            {archiveModal && (
+                <ArchivePanel
+                    key={`${archiveModal.mode}-${archiveModal.document?.document_id || archiveModal.record.leave_id}`}
+                    open
+                    compactUpload
+                    compactMode={archiveModal.mode}
+                    existingDocument={archiveModal.document}
+                    sourceModule="leaves"
+                    categoryCode={archiveModal.categoryCode}
+                    sourceRecordId={archiveModal.record.leave_id}
+                    loadOnMount={false}
+                    onUploaded={loadArchiveDocuments}
+                    onClose={() => setArchiveModal(null)}
+                />
+            )}
         </div>
     );
 }

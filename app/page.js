@@ -1,14 +1,14 @@
 "use client";
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 export default function Home() {
-  const router = useRouter();
   const { setActiveEmployee } = useEmployee();
   const { user, hasRole } = useAuth();
   const [employees, setEmployees] = useState([]);
@@ -95,7 +95,7 @@ export default function Home() {
 
   const handleViewDetails = (emp) => {
     setActiveEmployee(emp);
-    router.push('/job-details');
+    alert('تم تفعيل الموظف');
   };
 
   const handleEditEmployee = (emp) => {
@@ -207,12 +207,13 @@ export default function Home() {
           <p>إدارة والبحث عن الموظفين في النظام</p>
         </div>
         {canAdd && (
-          <button
-            className={styles.addButton}
+          <Button
+            variant="primary"
+            size="md"
             onClick={handleOpenAddModal}
           >
             + إضافة موظف جديد
-          </button>
+          </Button>
         )}
       </header>
 
@@ -225,7 +226,7 @@ export default function Home() {
             onChange={(e) => setSearchQuery(e.target.value)}
             className={styles.searchInput}
           />
-          <button type="submit" className={styles.searchButton}>بحث</button>
+          <Button type="submit" variant="primary" size="md">بحث</Button>
         </form>
       </Card>
 
@@ -271,27 +272,29 @@ export default function Home() {
                     <td>{maritalStatusMap[emp.marital_status] || emp.marital_status}</td>
                     <td className={styles.actions}>
                       {canAdd && (
-                        <button
-                          type="button"
-                          className={styles.editBtn}
+                        <Button
+                          variant="success"
+                          size="sm"
                           onClick={() => handleEditEmployee(emp)}
                         >
                           تعديل
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        className={styles.editBtn}
+                      <Button
+                        variant="success"
+                        size="sm"
                         onClick={() => handleViewDetails(emp)}
                       >
-                        عرض التفاصيل
-                      </button>
+                        تفعيل الموظف
+                      </Button>
                       {canDelete && (
-                        <button
-                          className={styles.deleteBtn}
+                        <Button
+                          variant="danger"
+                          size="sm"
                           onClick={() => handleDelete(emp.employee_id)}
                         >
                           حذف
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>
@@ -401,24 +404,30 @@ export default function Home() {
                 </div>
               </div>
               <div className={styles.modalActions}>
-                <button type="submit" className={styles.saveBtn}>
+                <Button type="submit" variant="primary" size="md">
                   {editingEmployeeId !== null ? 'حفظ التعديلات' : 'إضافة'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className={styles.cancelBtn}
+                  variant="outline"
+                  size="md"
                   onClick={() => {
                     setShowAddModal(false);
                     setEditingEmployeeId(null);
                   }}
                 >
                   إلغاء
-                </button>
+                </Button>
               </div>
             </form>
           </div>
         </div>
       )}
+      <ArchivePanel
+        open
+        sourceModule="page"
+        loadOnMount={false}
+      />
     </div>
   );
 }

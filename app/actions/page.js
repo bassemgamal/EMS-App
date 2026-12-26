@@ -6,6 +6,8 @@ import { apiFetch } from '@/utils/api';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 export default function ActionsPage() {
@@ -100,7 +102,7 @@ export default function ActionsPage() {
                         <FormField disabled={!canEdit} label="الملاحظات" type="textarea" value={newData.notes} onChange={(e) => setNewData({ ...newData, notes: e.target.value })} />
                     </div>
                     {canEdit ? (
-                        <button type="submit" className={styles.saveBtn} disabled={saving}>{saving ? 'جاري الإضافة...' : 'إضافة إجراء'}</button>
+                        <Button type="submit" variant="primary" size="md" disabled={saving}>{saving ? 'جاري الإضافة...' : 'إضافة إجراء'}</Button>
                     ) : <p className={styles.readonlyNote}>وضع العرض فقط</p>}
                 </form>
             </Card>
@@ -137,7 +139,7 @@ export default function ActionsPage() {
                                         <td><div className={styles.truncate}>{reg.notes}</div></td>
                                         {canDelete && (
                                             <td>
-                                                <button onClick={() => handleDelete(reg.action_id)} className={styles.delBtn}>حذف</button>
+                                                <Button onClick={() => handleDelete(reg.action_id)} variant="danger" size="sm">حذف</Button>
                                             </td>
                                         )}
                                     </tr>
@@ -149,6 +151,8 @@ export default function ActionsPage() {
                     </div>
                 )}
             </Card>
+
+        <ArchivePanel open sourceModule="actions" categoryCode="penalty" loadOnMount={false} />
         </div>
     );
 }

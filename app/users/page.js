@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const BASE_URL = 'http://localhost:5001/api/users';
@@ -12,13 +14,15 @@ const BASE_URL = 'http://localhost:5001/api/users';
 const ROLE_LABELS = {
   ADMIN: 'مدير نظام',
   MANAGER: 'مدير',
-  VIEWER: 'مشاهد'
+  VIEWER: 'مشاهد',
+  ARCHIVER: 'موظف أرشيف'
 };
 
 const ROLE_CLASSES = {
   ADMIN: 'badgeAdmin',
   MANAGER: 'badgeManager',
-  VIEWER: 'badgeViewer'
+  VIEWER: 'badgeViewer',
+  ARCHIVER: 'badgeArchiver'
 };
 
 const PASSWORD_MIN_LENGTH = 8;
@@ -32,7 +36,7 @@ export default function UsersPage() {
   const actorId = user ? user.id : null;
 
   const roleOptions = isAdmin
-    ? ['ADMIN', 'MANAGER', 'VIEWER']
+    ? ['ADMIN', 'MANAGER', 'VIEWER', 'ARCHIVER']
     : ['MANAGER', 'VIEWER'];
 
   const [users, setUsers] = useState([]);
@@ -47,9 +51,9 @@ export default function UsersPage() {
   const [formError, setFormError] = useState(null);
 
   const [deletingId, setDeletingId] = useState(null);
-  const [passwordTarget, setPasswordTarget] = useState(null);
-  const [passwordForm, setPasswordForm] = useState({ password: '' });
-  const [passwordError, setPasswordError] = useState(null);
+    const [passwordTarget, setPasswordTarget] = useState(null);
+    const [passwordForm, setPasswordForm] = useState({ password: '' });
+    const [passwordError, setPasswordError] = useState(null);
 
   const [success, setSuccess] = useState(null);
 
@@ -295,22 +299,22 @@ export default function UsersPage() {
           <h1>إدارة المستخدمين</h1>
           <p>إدارة حسابات النظام، الأدوار، وكلمات المرور.</p>
         </div>
-        <button className={styles.addButton} onClick={openCreate} disabled={saving}>
+        <Button onClick={openCreate} variant="primary" size="md" disabled={saving}>
           {saving ? 'جاري الحفظ...' : '+ إضافة مستخدم'}
-        </button>
+        </Button>
       </header>
 
-      {error && (
+          {error && (
         <div className={styles.errorBanner}>
           {error}
-          <button className={styles.retryBtn} onClick={fetchUsers}>محاولة مرة أخرى</button>
+          <Button variant="outline" size="md" onClick={fetchUsers}>محاولة مرة أخرى</Button>
         </div>
       )}
 
       {success && (
         <div className={styles.successBanner}>
           {success}
-          <button className={styles.dismissBtn} onClick={() => setSuccess(null)}>تم</button>
+          <Button variant="outline" size="md" onClick={() => setSuccess(null)}>تم</Button>
         </div>
       )}
 
@@ -323,9 +327,9 @@ export default function UsersPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             className={styles.searchInput}
           />
-          <button type="button" className={styles.refreshBtn} onClick={fetchUsers} disabled={loading}>
+          <Button type="button" variant="outline" size="md" onClick={fetchUsers} disabled={loading}>
             تحديث
-          </button>
+          </Button>
         </form>
 
         {loading ? (
@@ -350,16 +354,16 @@ export default function UsersPage() {
                     <td>{roleBadge(u.role)}</td>
                     <td>{formatDate(u.created_at)}</td>
                     <td className={styles.actions}>
-                      <button className={styles.editBtn} onClick={() => openEdit(u)} disabled={saving}>
+                      <Button variant="success" size="sm" onClick={() => openEdit(u)} disabled={saving}>
                         تعديل
-                      </button>
-                      <button className={styles.resetBtn} onClick={() => openPasswordReset(u.id)} disabled={saving}>
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openPasswordReset(u.id)} disabled={saving}>
                         إعادة تعيين كلمة المرور
-                      </button>
+                      </Button>
                       {isAdmin && (
-                        <button className={styles.deleteBtn} onClick={() => handleDelete(u.id)} disabled={saving || deletingId === u.id}>
+                        <Button variant="danger" size="sm" onClick={() => handleDelete(u.id)} disabled={saving || deletingId === u.id}>
                           حذف
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>
@@ -415,10 +419,10 @@ export default function UsersPage() {
               </div>
               {formError && <div className={styles.formError}>{formError}</div>}
               <div className={styles.modalActions}>
-                <button type="submit" className={styles.saveBtn} disabled={saving}>
+                <Button type="submit" variant="primary" size="md" disabled={saving}>
                   {saving ? 'جاري الحفظ...' : editing ? 'تعديل' : 'إضافة'}
-                </button>
-                <button type="button" className={styles.cancelBtn} onClick={() => setShowForm(false)}>إلغاء</button>
+                </Button>
+                <Button type="button" variant="outline" size="md" onClick={() => setShowForm(false)}>إلغاء</Button>
               </div>
             </form>
           </div>
@@ -442,15 +446,16 @@ export default function UsersPage() {
               </div>
               {passwordError && <div className={styles.formError}>{passwordError}</div>}
               <div className={styles.modalActions}>
-                <button type="submit" className={styles.saveBtn} disabled={saving}>
+                <Button type="submit" variant="primary" size="md" disabled={saving}>
                   {saving ? 'جاري الحفظ...' : 'إعادة التعيين'}
-                </button>
-                <button type="button" className={styles.cancelBtn} onClick={() => setPasswordTarget(null)}>إلغاء</button>
+                </Button>
+                <Button type="button" variant="outline" size="md" onClick={() => setPasswordTarget(null)}>إلغاء</Button>
               </div>
             </form>
           </div>
         </div>
       )}
+      <ArchivePanel open sourceModule="users" loadOnMount={false} />
     </div>
   );
 }

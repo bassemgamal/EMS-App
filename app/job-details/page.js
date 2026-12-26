@@ -1,19 +1,33 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
+import { printArchiveDocument } from '@/utils/printArchiveDocument';
 import styles from './page.module.css';
 
 const API = 'http://localhost:5001';
 
+const ARCHIVE_STATUSES = {
+    draft: { label: 'مسودة', className: 'archiveStatusDraft' },
+    'pending-review': { label: 'قيد المراجعة', className: 'archiveStatusPending' },
+    rejected: { label: 'مرفوضة', className: 'archiveStatusRejected' },
+    approved: { label: 'معتمدة', className: 'archiveStatusApproved' },
+    archived: { label: 'مؤرشفة', className: 'archiveStatusArchived' },
+    deleted: { label: 'محذوفة', className: 'archiveStatusDeleted' }
+};
+
 export default function JobDetailsPage() {
     const { activeEmployee } = useEmployee();
-    const { hasRole } = useAuth();
+    const { hasRole, user } = useAuth();
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
+    const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
 
     const [formData, setFormData] = useState({
         assigned_work: '',
@@ -27,6 +41,10 @@ export default function JobDetailsPage() {
     const [workSystemOptions, setWorkSystemOptions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [archiveModal, setArchiveModal] = useState(null);
+    const [archiveDocuments, setArchiveDocuments] = useState([]);
+    const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
+    const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [optionsLoading, setOptionsLoading] = useState(false);
     const [jobDetailsVersion, setJobDetailsVersion] = useState(0);
     const [periods, setPeriods] = useState([]);
@@ -80,15 +98,23 @@ export default function JobDetailsPage() {
             .finally(() => setLoading(false));
     }, [activeEmployee]);
 
-    useEffect(() => {
+    const loadPeriods = useCallback(async () => {
         if (!activeEmployee) return;
         setPeriodsLoading(true);
-        apiFetch(`${API}/api/reports/work-system-periods/${activeEmployee.employee_id}`)
-            .then(res => res.ok ? res.json() : [])
-            .then(data => setPeriods(Array.isArray(data) ? data : []))
-            .catch(err => console.error('Failed to load periods:', err))
-            .finally(() => setPeriodsLoading(false));
+        try {
+            const response = await apiFetch(`${API}/api/reports/work-system-periods/${activeEmployee.employee_id}`);
+            const data = response.ok ? await response.json() : [];
+            setPeriods(Array.isArray(data) ? data : []);
+        } catch (err) {
+            console.error('Failed to load periods:', err);
+        } finally {
+            setPeriodsLoading(false);
+        }
     }, [activeEmployee]);
+
+    useEffect(() => {
+        loadPeriods();
+    }, [loadPeriods]);
 
     useEffect(() => {
         setOptionsLoading(true);
@@ -105,6 +131,51 @@ export default function JobDetailsPage() {
             .catch(err => console.error('Failed to load reference options:', err))
             .finally(() => setOptionsLoading(false));
     }, []);
+
+    const loadWorkSystemArchiveDocuments = useCallback(async () => {
+        const employeeId = activeEmployee?.employee_id;
+        if (!employeeId || !canArchive) {
+            setArchiveDocuments([]);
+            setArchiveStatusLoading(false);
+            setArchiveStatusError(null);
+            return;
+        }
+
+        setArchiveDocuments([]);
+        setArchiveStatusLoading(true);
+        setArchiveStatusError(null);
+        try {
+            const response = await apiFetch(`${API}/api/archive/${employeeId}/documents?category_code=work-system-65`);
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.message || 'فشل تحميل حالة الأرشفة');
+            }
+            const data = await response.json();
+            if (!Array.isArray(data) && !Array.isArray(data?.documents)) {
+                throw new Error('استجابة حالة الأرشفة غير صالحة');
+            }
+            setArchiveDocuments(Array.isArray(data) ? data : data.documents);
+        } catch (error) {
+            console.error('Failed to load work-system archive documents:', error);
+            setArchiveStatusError('تعذر تحميل حالة الأرشفة');
+        } finally {
+            setArchiveStatusLoading(false);
+        }
+    }, [activeEmployee?.employee_id, canArchive]);
+
+    useEffect(() => {
+        loadWorkSystemArchiveDocuments();
+    }, [loadWorkSystemArchiveDocuments]);
+
+    const getPeriodArchiveDocument = (period) => archiveDocuments.find((document) => (
+        document.source_module === 'job-details'
+        && String(document.source_record_id) === String(period.period_id)
+    ));
+
+    const canModifyArchiveDocument = (document) => {
+        if (!['draft', 'pending-review', 'rejected'].includes(document.status)) return false;
+        return canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id);
+    };
 
     const handleSave = async () => {
         if (!canEdit) return;
@@ -149,6 +220,7 @@ export default function JobDetailsPage() {
             }
 
             setEditingPeriodId(null);
+            await loadPeriods();
             setJobDetailsVersion(version => version + 1);
             alert('تم حفظ البيانات الوظيفية بنجاح!');
         } catch (error) {
@@ -161,17 +233,26 @@ export default function JobDetailsPage() {
 
     const handleDeletePeriod = async (periodId) => {
         if (!canEdit) return;
-        if (!window.confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
+        if (!window.confirm(`تحذير: سيتم حذف سجل الفترة رقم ${periodId} نهائيًا، وحذف جميع مستندات وملفات الأرشيف المرتبطة به. لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟`)) return;
         setDeletingPeriodId(periodId);
         try {
-            await apiFetch(`${API}/api/reports/work-system-periods/${periodId}`, {
+            const response = await apiFetch(`${API}/api/reports/work-system-periods/${periodId}`, {
                 method: 'DELETE'
             });
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || errorData.message || 'فشل حذف السجل والأرشيف المرتبط به.');
+            }
+            const result = await response.json();
             setPeriods(prev => prev.filter(p => p.period_id !== periodId));
             if (editingPeriodId === periodId) setEditingPeriodId(null);
+            await loadWorkSystemArchiveDocuments();
+            alert(result.cleanupPending
+                ? 'تم حذف السجل ومستندات الأرشيف، لكن تعذر حذف بعض الملفات من وحدة التخزين؛ يرجى مراجعة مسؤول النظام.'
+                : `تم حذف السجل وجميع مستندات الأرشيف المرتبطة به نهائيًا (${result.archiveDocumentsDeleted} مستند).`);
         } catch (error) {
             console.error('Delete failed:', error);
-            alert('فشل حذف السجل');
+            alert(error.message || 'فشل حذف السجل والأرشيف المرتبط به.');
         } finally {
             setDeletingPeriodId(null);
         }
@@ -201,9 +282,9 @@ export default function JobDetailsPage() {
             <EmployeeHeader jobDetailsVersion={jobDetailsVersion} />
             <Card title="البيانات الوظيفية" actions={
                 canEdit ? (
-                    <button onClick={handleSave} className={styles.saveBtn} disabled={saving}>
+                    <Button onClick={handleSave} variant="primary" size="md" disabled={saving}>
                         {saving ? 'جاري الحفظ...' : 'حفظ التغييرات'}
-                    </button>
+                    </Button>
                 ) : (
                     <span className={styles.readonlyNote}>وضع العرض فقط</span>
                 )
@@ -264,65 +345,150 @@ export default function JobDetailsPage() {
                     {editingPeriodId && (
                         <div style={{ marginBottom: '1rem', padding: '0.75rem', background: 'var(--bg-main)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', color: 'var(--primary)' }}>
                             <strong>تعديل سجل رقم {editingPeriodId}</strong> — {' '}
-                            <button onClick={handleCancelEdit} style={{ marginLeft: '0.5rem', background: 'none', border: '1px solid var(--border-color)', padding: '0.25rem 0.5rem', cursor: 'pointer', borderRadius: 'var(--radius-sm)' }}>
+                            <Button onClick={handleCancelEdit} variant="outline" size="sm" style={{ marginLeft: '0.5rem' }}>
                                 إلغاء التعديل
-                            </button>
+                            </Button>
                         </div>
                     )}
                     <table className={styles.periodsTable}>
                         <thead>
                             <tr>
+                                <th>رقم السجل</th>
                                 <th>نظام العمل</th>
                                 <th>تاريخ البداية</th>
                                 <th>تاريخ النهاية</th>
                                 <th>المدة</th>
                                 <th>الحالة</th>
+                                <th>حالة الأرشفة</th>
                                 <th>الإجراءات</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {periods.map((p) => (
-                                <tr key={p.period_id}>
-                                    <td>{p.work_system}</td>
-                                    <td>{fmt(p.start_date)}</td>
-                                    <td>{fmt(p.end_date)}</td>
-                                    <td>{durationDays(p.start_date, p.end_date)}</td>
-                                    <td>{p.status}</td>
-                                    <td>
-                                        <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center' }}>
-                                            {editingPeriodId === p.period_id ? (
-                                                <button
-                                                    onClick={() => handleSave()}
-                                                    disabled={saving}
-                                                    style={{ background: 'var(--success)', color: 'white', border: 'none', padding: '0.375rem 0.75rem', borderRadius: 'var(--radius-sm)', cursor: saving ? 'not-allowed' : 'pointer', fontSize: '0.75rem' }}
-                                                >
-                                                    حفظ
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    onClick={() => handleEditPeriod(p)}
+                            {periods.map((p) => {
+                                const is65PercentPeriod = String(p.work_system).trim() === '65%';
+                                const archiveDocument = is65PercentPeriod ? getPeriodArchiveDocument(p) : null;
+                                const archiveStatus = archiveDocument && ARCHIVE_STATUSES[archiveDocument.status];
+                                const canModifyDocument = archiveDocument && canModifyArchiveDocument(archiveDocument);
+
+                                return (
+                                    <tr key={p.period_id}>
+                                        <td>{p.period_id}</td>
+                                        <td>{p.work_system}</td>
+                                        <td>{fmt(p.start_date)}</td>
+                                        <td>{fmt(p.end_date)}</td>
+                                        <td>{durationDays(p.start_date, p.end_date)}</td>
+                                        <td>{p.status}</td>
+                                        <td>
+                                            {is65PercentPeriod ? (
+                                                !canArchive ? (
+                                                    '—'
+                                                ) : archiveStatusLoading ? (
+                                                    'جاري التحميل...'
+                                                ) : archiveStatusError ? (
+                                                    <span className={styles.archiveStatusError}>{archiveStatusError}</span>
+                                                ) : archiveDocument ? (
+                                                    <span className={`${styles.archiveStatus} ${archiveStatus ? styles[archiveStatus.className] : ''}`}>
+                                                        {archiveStatus?.label || archiveDocument.status}
+                                                    </span>
+                                                ) : (
+                                                    <span className={`${styles.archiveStatus} ${styles.archiveStatusEmpty}`}>لا يوجد قرار مرفوع</span>
+                                                )
+                                            ) : '—'}
+                                        </td>
+                                        <td>
+                                            <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                {editingPeriodId === p.period_id ? (
+                                                    <Button
+                                                        onClick={() => handleSave()}
+                                                        variant="success"
+                                                        size="sm"
+                                                        disabled={saving}
+                                                    >
+                                                        حفظ
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        onClick={() => handleEditPeriod(p)}
+                                                        variant="primary"
+                                                        size="sm"
+                                                        disabled={!canEdit || deletingPeriodId === p.period_id}
+                                                    >
+                                                        تعديل
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    onClick={() => handleDeletePeriod(p.period_id)}
+                                                    variant="danger"
+                                                    size="sm"
                                                     disabled={!canEdit || deletingPeriodId === p.period_id}
-                                                    style={{ background: 'var(--primary)', color: 'white', border: 'none', padding: '0.375rem 0.75rem', borderRadius: 'var(--radius-sm)', cursor: (!canEdit || deletingPeriodId === p.period_id) ? 'not-allowed' : 'pointer', fontSize: '0.75rem' }}
                                                 >
-                                                    تعديل
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => handleDeletePeriod(p.period_id)}
-                                                disabled={!canEdit || deletingPeriodId === p.period_id}
-                                                style={{ background: 'var(--danger)', color: 'white', border: 'none', padding: '0.375rem 0.75rem', borderRadius: 'var(--radius-sm)', cursor: (!canEdit || deletingPeriodId === p.period_id) ? 'not-allowed' : 'pointer', fontSize: '0.75rem' }}
-                                            >
-                                                حذف
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                                                    حذف
+                                                </Button>
+                                                {canArchive && is65PercentPeriod && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="primary"
+                                                        size="sm"
+                                                        onClick={() => setArchiveModal({ period: p, document: null, mode: 'create' })}
+                                                    >
+                                                        أرشفة القرار
+                                                    </Button>
+                                                )}
+                                                {canArchive && canModifyDocument && (
+                                                    <>
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="sm"
+                                                            onClick={() => setArchiveModal({ period: p, document: archiveDocument, mode: 'append' })}
+                                                        >
+                                                            رفع ملف آخر
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={() => setArchiveModal({ period: p, document: archiveDocument, mode: 'edit' })}
+                                                        >
+                                                            {archiveDocument.status === 'draft' ? 'تعديل المسودة' : 'تعديل القرار'}
+                                                        </Button>
+                                                    </>
+                                                )}
+                                                {canArchive && archiveDocument && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        onClick={() => printArchiveDocument(archiveDocument.document_id)}
+                                                    >
+                                                        طباعة
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </Card>
             )}
 
+        {archiveModal && (
+            <ArchivePanel
+                key={`${archiveModal.mode}-${archiveModal.document?.document_id || archiveModal.period.period_id}`}
+                open
+                compactUpload
+                compactMode={archiveModal.mode}
+                existingDocument={archiveModal.document}
+                sourceModule="job-details"
+                categoryCode="work-system-65"
+                sourceRecordId={archiveModal.period.period_id}
+                loadOnMount={false}
+                onUploaded={loadWorkSystemArchiveDocuments}
+                onClose={() => setArchiveModal(null)}
+            />
+        )}
         </div>
     );
 }

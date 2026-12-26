@@ -1,24 +1,55 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
+import { printArchiveDocument } from '@/utils/printArchiveDocument';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const evaluationYears = Array.from({ length: 201 }, (_, index) => String(2100 - index));
 
+const ARCHIVE_STATUS_LABELS = {
+    draft: 'مسودة',
+    'pending-review': 'قيد المراجعة',
+    rejected: 'مرفوضة',
+    approved: 'معتمدة',
+    archived: 'مؤرشفة',
+    deleted: 'محذوفة'
+};
+
+const ARCHIVE_STATUS_COLORS = {
+    draft: '#92400e',
+    'pending-review': '#1d4ed8',
+    rejected: '#b91c1c',
+    approved: '#166534',
+    archived: '#3730a3',
+    deleted: '#475569'
+};
+
 export default function PerformancePage() {
     const { activeEmployee } = useEmployee();
-    const { hasRole } = useAuth();
+    const { user, hasRole } = useAuth();
     const currentYear = String(new Date().getFullYear());
+    const canEdit = hasRole(['ADMIN', 'MANAGER']);
+    const canDelete = hasRole(['ADMIN']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
+    const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
+    const showActions = canDelete || canArchive;
     const [records, setRecords] = useState([]);
     const [penaltySummary, setPenaltySummary] = useState([]);
     const [evaluators, setEvaluators] = useState([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [archiveDocuments, setArchiveDocuments] = useState([]);
+    const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
+    const [archiveStatusError, setArchiveStatusError] = useState(null);
+    const [archiveModal, setArchiveModal] = useState(null);
+    const [deletingPerformanceId, setDeletingPerformanceId] = useState(null);
     const [showYearlyDetails, setShowYearlyDetails] = useState(false);
     const [newData, setNewData] = useState({
         evaluation_year: currentYear,
@@ -27,9 +58,6 @@ export default function PerformancePage() {
         notes: '',
         evaluator: ''
     });
-
-    const canEdit = hasRole(['ADMIN', 'MANAGER']);
-    const canDelete = hasRole(['ADMIN']);
 
     const getRating = (score) => {
         if (score === null || score === undefined || isNaN(score)) return "---";
@@ -93,6 +121,39 @@ export default function PerformancePage() {
         }
     };
 
+    const loadArchiveDocuments = useCallback(async () => {
+        const employeeId = activeEmployee?.employee_id;
+        if (!employeeId || !canArchive) {
+            setArchiveDocuments([]);
+            setArchiveStatusLoading(false);
+            setArchiveStatusError(null);
+            return;
+        }
+
+        setArchiveStatusLoading(true);
+        setArchiveStatusError(null);
+        try {
+            const response = await apiFetch(
+                `http://localhost:5001/api/archive/${employeeId}/documents?category_code=performance`
+            );
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.message || 'فشل تحميل مستندات الأرشيف');
+            }
+            const data = await response.json();
+            if (!Array.isArray(data) && !Array.isArray(data?.documents)) {
+                throw new Error('استجابة مستندات الأرشيف غير صالحة');
+            }
+            const documents = Array.isArray(data) ? data : data.documents;
+            setArchiveDocuments(documents.filter((document) => document.source_module === 'performance'));
+        } catch (error) {
+            console.error('Failed to load performance archive documents:', error);
+            setArchiveStatusError('تعذر تحميل حالة الأرشفة');
+        } finally {
+            setArchiveStatusLoading(false);
+        }
+    }, [activeEmployee?.employee_id, canArchive]);
+
     const fetchPenaltySummary = async () => {
         if (!activeEmployee) return;
         try {
@@ -119,6 +180,21 @@ export default function PerformancePage() {
         fetchPenaltySummary();
         fetchEvaluators();
     }, [activeEmployee]);
+
+    useEffect(() => {
+        loadArchiveDocuments();
+    }, [loadArchiveDocuments]);
+
+    const getArchiveDocument = (recordId) => archiveDocuments.find((document) => (
+        document.source_module === 'performance'
+        && String(document.source_record_id) === String(recordId)
+        && document.category_code === 'performance'
+    ));
+
+    const canModifyArchiveDocument = (document) => (
+        ['draft', 'pending-review', 'rejected'].includes(document.status)
+        && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
+    );
 
     const handleAdd = async (e) => {
         e.preventDefault();
@@ -149,12 +225,24 @@ export default function PerformancePage() {
 
     const handleDelete = async (id) => {
         if (!canDelete) return;
-        if (!confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
+        if (!confirm('سيتم حذف سجل الأداء وملفات أرشيفه المرتبطة نهائيًا. هل تريد المتابعة؟')) return;
+        setDeletingPerformanceId(id);
         try {
-            await apiFetch(`http://localhost:5001/api/details/performance/${id}`, { method: 'DELETE' });
-            fetchRecords();
+            const response = await apiFetch(`http://localhost:5001/api/details/performance/${id}`, { method: 'DELETE' });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل حذف سجل الأداء');
+                return;
+            }
+            alert(result.cleanupPending
+                ? 'تم حذف السجل والأرشيف، لكن تعذر تنظيف بعض الملفات؛ يرجى مراجعة مسؤول النظام.'
+                : 'تم حذف سجل الأداء وملفات الأرشيف المرتبطة به.');
+            await Promise.all([fetchRecords(), loadArchiveDocuments()]);
         } catch (error) {
             console.error('Delete failed:', error);
+            alert(`فشل حذف سجل الأداء: ${error.message}`);
+        } finally {
+            setDeletingPerformanceId(null);
         }
     };
 
@@ -178,15 +266,16 @@ export default function PerformancePage() {
                                 <span className={styles.statLabel}>التقدير العام:</span>
                                 <span className={styles.ratingValue}>{getRating(overallAverage)}</span>
                             </div>
-                            <button
+                            <Button
                                 type="button"
-                                className={styles.detailsBtn}
+                                variant="success"
+                                size="sm"
                                 aria-expanded={showYearlyDetails}
                                 aria-controls="yearly-performance-details"
                                 onClick={() => setShowYearlyDetails((visible) => !visible)}
                             >
-                                {showYearlyDetails ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
-                            </button>
+                                {showYearlyDetails ? 'إخفاء التفاصيل' : 'عرض التفاصيل السنوية'}
+                            </Button>
                             {showYearlyDetails && (
                                 <div id="yearly-performance-details" className={styles.yearlyDetails}>
                                     {yearlyAverages.length > 0 ? yearlyAverages.map(({ year, average, rating }) => (
@@ -247,8 +336,16 @@ export default function PerformancePage() {
                         )}
                     </Card>
 
-                    <Card title="إضافة تقييم جديد">
-                        <form onSubmit={handleAdd}>
+<Card title="إضافة تقييم جديد" actions={
+    canEdit ? (
+        <Button type="submit" variant="primary" size="md" disabled={saving} form="performance-form">
+            {saving ? 'جاري الإضافة...' : 'إضافة سجل'}
+        </Button>
+    ) : (
+        <p className={styles.readonlyNote}>وضع العرض فقط</p>
+    )
+}>
+    <form id="performance-form" onSubmit={handleAdd}>
                             <FormField
                                 disabled={!canEdit}
                                 label="السنة"
@@ -293,16 +390,10 @@ export default function PerformancePage() {
                                 options={evaluators}
                                 required
                             />
-                            {canEdit ? (
-                                <button type="submit" className={styles.saveBtn} disabled={saving}>
-                                    {saving ? 'جاري الإضافة...' : 'إضافة سجل'}
-                                </button>
-                            ) : (
-                                <p className={styles.readonlyNote}>وضع العرض فقط</p>
-                            )}
-                        </form>
-                    </Card>
-                </div>
+                    {!canEdit && <p className={styles.readonlyNote}>وضع العرض فقط</p>}
+                </form>
+            </Card>
+        </div>
 
                 <div className={styles.listCol}>
                     <Card title="سجل الأداء">
@@ -310,36 +401,116 @@ export default function PerformancePage() {
                             <table className={styles.table}>
                                 <thead>
                                     <tr>
+                                        <th>معرّف السجل</th>
                                         <th>السنة</th>
                                         <th>النصف</th>
                                         <th>الدرجة</th>
                                         <th>ملاحظات</th>
                                         <th>مسئول الاعتماد</th>
-                                        {canDelete && <th>الإجراءات</th>}
+                                        {canArchive && <th>حالة الأرشفة</th>}
+                                        {showActions && <th>الإجراءات</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {records.length > 0 ? records.map(reg => (
-                                        <tr key={reg.performance_id}>
-                                            <td>{reg.evaluation_year}</td>
-                                            <td>{reg.evaluation_half}</td>
-                                            <td>
-                                                <div className={styles.scoreBadge} style={{
-                                                    '--score-color': reg.score >= 90 ? '#10b981' : reg.score >= 80 ? '#3b82f6' : reg.score >= 70 ? '#f59e0b' : '#ef4444'
-                                                }}>
-                                                    {reg.score}
-                                                </div>
-                                            </td>
-                                            <td className={styles.notesTd}>{reg.notes}</td>
-                                            <td className={styles.notesTd}>{reg.evaluator || '-'}</td>
-                                            {canDelete && (
+                                    {records.length > 0 ? records.map((reg) => {
+                                        const archiveDocument = canArchive ? getArchiveDocument(reg.performance_id) : null;
+                                        const canModifyDocument = archiveDocument && canModifyArchiveDocument(archiveDocument);
+
+                                        return (
+                                            <tr key={reg.performance_id}>
+                                                <td>{reg.performance_id}</td>
+                                                <td>{reg.evaluation_year}</td>
+                                                <td>{reg.evaluation_half}</td>
                                                 <td>
-                                                    <button onClick={() => handleDelete(reg.performance_id)} className={styles.delBtn}>حذف</button>
+                                                    <div className={styles.scoreBadge} style={{
+                                                        '--score-color': reg.score >= 90 ? '#10b981' : reg.score >= 80 ? '#3b82f6' : reg.score >= 70 ? '#f59e0b' : '#ef4444'
+                                                    }}>
+                                                        {reg.score}
+                                                    </div>
                                                 </td>
-                                            )}
-                                        </tr>
-                                    )) : (
-                                        <tr><td colSpan={canDelete ? "6" : "5"} className={styles.noData}>لا يوجد سجلات أداء مضافة بعد</td></tr>
+                                                <td className={styles.notesTd}>{reg.notes}</td>
+                                                <td className={styles.notesTd}>{reg.evaluator || '-'}</td>
+                                                {canArchive && (
+                                                    <td>
+                                                        {archiveStatusLoading ? (
+                                                            'جاري التحميل...'
+                                                        ) : archiveStatusError ? (
+                                                            <span style={{ color: 'var(--danger)' }}>{archiveStatusError}</span>
+                                                        ) : archiveDocument ? (
+                                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.25rem' }}>
+                                                                <span style={{ color: ARCHIVE_STATUS_COLORS[archiveDocument.status] || '#64748b', background: '#f1f5f9', borderRadius: '999px', padding: '0.25rem 0.65rem', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                                    {ARCHIVE_STATUS_LABELS[archiveDocument.status] || archiveDocument.status}
+                                                                </span>
+                                                                <small style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                                    رقم الأرشيف: {archiveDocument.archive_number || `PERFORMANCE-${reg.performance_id}`}
+                                                                </small>
+                                                            </div>
+                                                        ) : (
+                                                            <span style={{ color: 'var(--text-muted)' }}>لا يوجد تقييم مؤرشف</span>
+                                                        )}
+                                                    </td>
+                                                )}
+                                                {showActions && (
+                                                    <td>
+                                                        <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                            {canDelete && (
+                                                                <Button
+                                                                    type="button"
+                                      variant="danger"
+                                      size="sm"
+                                                                    onClick={() => handleDelete(reg.performance_id)}
+                                                                    disabled={deletingPerformanceId === reg.performance_id}
+                                                                >
+                                                                    {deletingPerformanceId === reg.performance_id ? 'جاري الحذف...' : 'حذف'}
+                                                                </Button>
+                                                            )}
+                                                            {canArchive && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
+                                                                <Button
+                                                                    type="button"
+                                      variant="primary"
+                                      size="sm"
+                                                                    onClick={() => setArchiveModal({ record: reg, sourceRecordId: reg.performance_id, document: null, mode: 'create' })}
+                                                                >
+                                                                    أرشفة التقييم
+                                                                </Button>
+                                                            )}
+                                                            {canArchive && canModifyDocument && (
+                                                                <>
+                                                                    <Button
+                                                                        type="button"
+                                        variant="primary"
+                                        size="sm"
+                                                                        onClick={() => setArchiveModal({ record: reg, sourceRecordId: reg.performance_id, document: archiveDocument, mode: 'append' })}
+                                                                    >
+                                                                        رفع ملف آخر
+                                                                    </Button>
+                                                                    <Button
+                                                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                                                        onClick={() => setArchiveModal({ record: reg, sourceRecordId: reg.performance_id, document: archiveDocument, mode: 'edit' })}
+                                                                    >
+                                                                        تعديل المسودة
+                                                                    </Button>
+                                                                </>
+                                                            )}
+                                                            {canArchive && archiveDocument && archiveDocument.status !== 'deleted' && (
+                                                                <Button
+                                                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                                                    onClick={() => printArchiveDocument(archiveDocument.document_id)}
+                                                                >
+                                                                    طباعة
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        );
+                                    }) : (
+                                        <tr><td colSpan={6 + Number(canArchive) + Number(showActions)} className={styles.noData}>لا يوجد سجلات أداء مضافة بعد</td></tr>
                                     )}
                                 </tbody>
                             </table>
@@ -347,6 +518,22 @@ export default function PerformancePage() {
                     </Card>
                 </div>
             </div>
+
+            {archiveModal && (
+                <ArchivePanel
+                    key={`${archiveModal.mode}-${archiveModal.document?.document_id || archiveModal.sourceRecordId}`}
+                    open
+                    compactUpload
+                    compactMode={archiveModal.mode}
+                    existingDocument={archiveModal.document}
+                    sourceModule="performance"
+                    categoryCode="performance"
+                    sourceRecordId={archiveModal.sourceRecordId}
+                    loadOnMount={false}
+                    onUploaded={loadArchiveDocuments}
+                    onClose={() => setArchiveModal(null)}
+                />
+            )}
         </div>
     );
 }

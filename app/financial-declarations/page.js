@@ -1,14 +1,33 @@
 "use client";
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
+import { printArchiveDocument } from '@/utils/printArchiveDocument';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const API_ROOT = 'http://localhost:5001/api/details';
+const ARCHIVE_STATUS_LABELS = {
+    draft: 'مسودة',
+    'pending-review': 'قيد المراجعة',
+    rejected: 'مرفوضة',
+    approved: 'معتمدة',
+    archived: 'مؤرشفة',
+    deleted: 'محذوفة'
+};
+const ARCHIVE_STATUS_COLORS = {
+    draft: '#92400e',
+    'pending-review': '#1d4ed8',
+    rejected: '#b91c1c',
+    approved: '#166534',
+    archived: '#3730a3',
+    deleted: '#475569'
+};
 const emptyForm = {
     declaration_year: '',
     declaration_number: '',
@@ -51,16 +70,23 @@ const formatDateDisplay = (date) => {
 
 export default function FinancialDeclarationsPage() {
     const { activeEmployee } = useEmployee();
-    const { hasRole } = useAuth();
+    const { user, hasRole } = useAuth();
+    const canEdit = hasRole(['ADMIN', 'MANAGER']);
+    const canDelete = hasRole(['ADMIN']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
+    const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
+    const showActions = canDelete || canArchive;
     const [records, setRecords] = useState([]);
     const [gradeData, setGradeData] = useState(null);
     const [gradeHistory, setGradeHistory] = useState([]);
     const [formData, setFormData] = useState(emptyForm);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
-
-    const canEdit = hasRole(['ADMIN', 'MANAGER']);
-    const canDelete = hasRole(['ADMIN']);
+    const [archiveDocuments, setArchiveDocuments] = useState([]);
+    const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
+    const [archiveStatusError, setArchiveStatusError] = useState(null);
+    const [archiveModal, setArchiveModal] = useState(null);
+    const [deletingDeclarationId, setDeletingDeclarationId] = useState(null);
 
     const fetchGradeData = async () => {
         if (!activeEmployee) return;
@@ -99,11 +125,61 @@ export default function FinancialDeclarationsPage() {
         }
     };
 
+    const loadArchiveDocuments = useCallback(async () => {
+        const employeeId = activeEmployee?.employee_id;
+        if (!employeeId || !canArchive) {
+            setArchiveDocuments([]);
+            setArchiveStatusLoading(false);
+            setArchiveStatusError(null);
+            return;
+        }
+
+        setArchiveStatusLoading(true);
+        setArchiveStatusError(null);
+        try {
+            const response = await apiFetch(
+                `http://localhost:5001/api/archive/${employeeId}/documents?category_code=financial-declaration`
+            );
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.message || 'فشل تحميل مستندات الأرشيف');
+            }
+            const data = await response.json();
+            if (!Array.isArray(data) && !Array.isArray(data?.documents)) {
+                throw new Error('استجابة مستندات الأرشيف غير صالحة');
+            }
+            const documents = Array.isArray(data) ? data : data.documents;
+            setArchiveDocuments(documents.filter((document) => (
+                document.source_module === 'financial-declarations'
+            )));
+        } catch (error) {
+            console.error('Failed to load financial declaration archive documents:', error);
+            setArchiveStatusError('تعذر تحميل حالة الأرشفة');
+        } finally {
+            setArchiveStatusLoading(false);
+        }
+    }, [activeEmployee?.employee_id, canArchive]);
+
     useEffect(() => {
         setFormData(emptyForm);
         fetchRecords();
         fetchGradeData();
     }, [activeEmployee]);
+
+    useEffect(() => {
+        loadArchiveDocuments();
+    }, [loadArchiveDocuments]);
+
+    const getArchiveDocument = (recordId) => archiveDocuments.find((document) => (
+        document.source_module === 'financial-declarations'
+        && String(document.source_record_id) === String(recordId)
+        && document.category_code === 'financial-declaration'
+    ));
+
+    const canModifyArchiveDocument = (document) => (
+        ['draft', 'pending-review', 'rejected'].includes(document.status)
+        && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
+    );
 
     const handleAdd = async (event) => {
         event.preventDefault();
@@ -133,14 +209,26 @@ export default function FinancialDeclarationsPage() {
 
     const handleDelete = async (id) => {
         if (!canDelete) return;
-        if (!confirm('هل أنت متأكد من حذف هذا الإقرار؟')) return;
+        if (!confirm('سيتم حذف الإقرار وملفات أرشيفه المرتبطة نهائيًا. هل تريد المتابعة؟')) return;
+        setDeletingDeclarationId(id);
         try {
-            await apiFetch(`${API_ROOT}/${activeEmployee.employee_id}/financial-declarations/${id}`, {
+            const response = await apiFetch(`${API_ROOT}/${activeEmployee.employee_id}/financial-declarations/${id}`, {
                 method: 'DELETE'
             });
-            await fetchRecords();
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل حذف الإقرار');
+                return;
+            }
+            alert(result.cleanupPending
+                ? 'تم حذف الإقرار والأرشيف، لكن تعذر تنظيف بعض الملفات؛ يرجى مراجعة مسؤول النظام.'
+                : 'تم حذف الإقرار وملفات الأرشيف المرتبطة به.');
+            await Promise.all([fetchRecords(), loadArchiveDocuments()]);
         } catch (error) {
             console.error('Delete financial declaration failed:', error);
+            alert(`فشل حذف الإقرار: ${error.message}`);
+        } finally {
+            setDeletingDeclarationId(null);
         }
     };
 
@@ -216,8 +304,16 @@ export default function FinancialDeclarationsPage() {
                 </div>
             </Card>
 
-            <Card title="إضافة إقرار ذمة مالية">
-                <form onSubmit={handleAdd} className={styles.grid}>
+<Card title="إضافة إقرار ذمة مالية" actions={
+    canEdit ? (
+        <Button type="submit" variant="primary" size="md" disabled={saving} form="financial-declaration-form">
+            {saving ? 'جاري الإضافة...' : 'إضافة الإقرار'}
+        </Button>
+    ) : (
+        <p className={styles.readonlyNote}>وضع العرض فقط</p>
+    )
+}>
+    <form id="financial-declaration-form" onSubmit={handleAdd} className={styles.grid}>
                     <FormField
                         disabled={!canEdit}
                         label="السنة"
@@ -263,13 +359,7 @@ export default function FinancialDeclarationsPage() {
                             onChange={(event) => setFormData({ ...formData, notes: event.target.value })}
                         />
                     </div>
-                    {canEdit ? (
-                        <button type="submit" className={styles.saveBtn} disabled={saving}>
-                            {saving ? 'جاري الإضافة...' : 'إضافة الإقرار'}
-                        </button>
-                    ) : (
-                        <p className={styles.readonlyNote}>وضع العرض فقط</p>
-                    )}
+                    {!canEdit && <p className={styles.readonlyNote}>وضع العرض فقط</p>}
                 </form>
             </Card>
 
@@ -279,31 +369,111 @@ export default function FinancialDeclarationsPage() {
                         <table className={styles.table}>
                             <thead>
                                 <tr>
+                                    <th>معرّف السجل</th>
                                     <th>السنة</th>
                                     <th>رقم الإقرار</th>
                                     <th>تاريخ الإقرار</th>
                                     <th>الحالة</th>
                                     <th>الملاحظات</th>
-                                    {canDelete && <th>الإجراءات</th>}
+                                    {canArchive && <th>حالة الأرشفة</th>}
+                                    {showActions && <th>الإجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
-                                {records.length > 0 ? records.map((record) => (
-                                    <tr key={record.declaration_id}>
-                                        <td>{record.declaration_year}</td>
-                                        <td>{record.declaration_number}</td>
-                                        <td>{record.declaration_date ? new Date(record.declaration_date).toLocaleDateString('ar-EG') : '-'}</td>
-                                        <td>{record.declaration_status}</td>
-                                        <td>{record.notes || '-'}</td>
-                                        {canDelete && (
-                                            <td>
-                                                <button onClick={() => handleDelete(record.declaration_id)} className={styles.delBtn}>حذف</button>
-                                            </td>
-                                        )}
-                                    </tr>
-                                )) : (
+                                {records.length > 0 ? records.map((record) => {
+                                    const archiveDocument = canArchive ? getArchiveDocument(record.declaration_id) : null;
+                                    const canModifyDocument = archiveDocument && canModifyArchiveDocument(archiveDocument);
+
+                                    return (
+                                        <tr key={record.declaration_id}>
+                                            <td>{record.declaration_id}</td>
+                                            <td>{record.declaration_year}</td>
+                                            <td>{record.declaration_number}</td>
+                                            <td>{record.declaration_date ? new Date(record.declaration_date).toLocaleDateString('ar-EG') : '-'}</td>
+                                            <td>{record.declaration_status}</td>
+                                            <td>{record.notes || '-'}</td>
+                                            {canArchive && (
+                                                <td>
+                                                    {archiveStatusLoading ? (
+                                                        'جاري التحميل...'
+                                                    ) : archiveStatusError ? (
+                                                        <span style={{ color: 'var(--danger)' }}>{archiveStatusError}</span>
+                                                    ) : archiveDocument ? (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.25rem' }}>
+                                                            <span style={{ color: ARCHIVE_STATUS_COLORS[archiveDocument.status] || '#64748b', background: '#f1f5f9', borderRadius: '999px', padding: '0.25rem 0.65rem', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                                {ARCHIVE_STATUS_LABELS[archiveDocument.status] || archiveDocument.status}
+                                                            </span>
+                                                            <small style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                                رقم الأرشيف: {archiveDocument.archive_number || `FINDECL-${record.declaration_id}`}
+                                                            </small>
+                                                        </div>
+                                                    ) : (
+                                                        <span style={{ color: 'var(--text-muted)' }}>لا يوجد إقرار مؤرشف</span>
+                                                    )}
+                                                </td>
+                                            )}
+                                            {showActions && (
+                                                <td>
+                                                    <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                        {canDelete && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="danger"
+                                                                size="sm"
+                                                                onClick={() => handleDelete(record.declaration_id)}
+                                                                disabled={deletingDeclarationId === record.declaration_id}
+                                                            >
+                                                                {deletingDeclarationId === record.declaration_id ? 'جاري الحذف...' : 'حذف'}
+                                                            </Button>
+                                                        )}
+                                                        {canArchive && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="sm"
+                                                                onClick={() => setArchiveModal({ sourceRecordId: record.declaration_id, document: null, mode: 'create' })}
+                                                            >
+                                                                أرشفة الإقرار
+                                                            </Button>
+                                                        )}
+                                                        {canArchive && canModifyDocument && (
+                                                            <>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="primary"
+                                                                    size="sm"
+                                                                    onClick={() => setArchiveModal({ sourceRecordId: record.declaration_id, document: archiveDocument, mode: 'append' })}
+                                                                >
+                                                                    رفع ملف آخر
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => setArchiveModal({ sourceRecordId: record.declaration_id, document: archiveDocument, mode: 'edit' })}
+                                                                >
+                                                                    تعديل المسودة
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                        {canArchive && archiveDocument && archiveDocument.status !== 'deleted' && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => printArchiveDocument(archiveDocument.document_id)}
+                                                            >
+                                                                طباعة
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    );
+                                }) : (
                                     <tr>
-                                        <td colSpan={canDelete ? '6' : '5'} className={styles.noData}>لا توجد إقرارات مسجلة</td>
+                                        <td colSpan={6 + Number(canArchive) + Number(showActions)} className={styles.noData}>لا توجد إقرارات مسجلة</td>
                                     </tr>
                                 )}
                             </tbody>
@@ -311,6 +481,22 @@ export default function FinancialDeclarationsPage() {
                     </div>
                 )}
             </Card>
+
+        {archiveModal && (
+            <ArchivePanel
+                key={`${archiveModal.mode}-${archiveModal.document?.document_id || archiveModal.sourceRecordId}`}
+                open
+                compactUpload
+                compactMode={archiveModal.mode}
+                existingDocument={archiveModal.document}
+                sourceModule="financial-declarations"
+                categoryCode="financial-declaration"
+                sourceRecordId={archiveModal.sourceRecordId}
+                loadOnMount={false}
+                onUploaded={loadArchiveDocuments}
+                onClose={() => setArchiveModal(null)}
+            />
+        )}
         </div>
     );
 }

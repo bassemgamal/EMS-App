@@ -1,0 +1,428 @@
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1.5rem;
+}
+
+.panelHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.panelTitle {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin: 0;
+    flex: 0 0 auto;
+}
+
+.categorySummary {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    padding: 0.15rem 0;
+}
+
+.categoryStatus {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: 0 0 auto;
+    padding: 0.25rem 0.55rem;
+    border: 1px solid var(--border-color);
+    border-radius: 100px;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.categorySummaryMessage {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.categoryCount {
+    color: var(--primary);
+    font-weight: 700;
+}
+
+.categoryUploaded,
+.categoryMissing {
+    font-weight: 700;
+}
+
+.categoryUploaded {
+    color: #059669;
+}
+
+.categoryMissing {
+    color: var(--danger);
+}
+
+.uploadCard {
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+}
+
+.uploadCard h3 {
+    margin: 0 0 1rem 0;
+    font-size: 1rem;
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 0.5rem;
+}
+
+.formGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.formFull {
+    grid-column: 1 / -1;
+}
+
+.fileList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.fileChip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 0.4rem 0.75rem;
+    font-size: 0.85rem;
+    color: var(--text-main);
+}
+
+.fileRemove {
+    background: var(--danger);
+    color: white;
+    border-radius: 4px;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    line-height: 1;
+    padding: 0;
+}
+
+.uploadActions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+
+.listCard {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.listHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-main);
+}
+
+.listHeader h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-main);
+}
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.tableWrap {
+    overflow-x: auto;
+}
+
+.tableWrap table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.tableWrap th,
+.tableWrap td {
+    border: 1px solid var(--border-color);
+    padding: 0.6rem 0.75rem;
+    text-align: right;
+}
+
+.tableWrap th {
+    background: var(--bg-main);
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.tableWrap tr:nth-child(even) {
+    background: var(--bg-card);
+}
+
+.statusBadge {
+    padding: 0.2rem 0.6rem;
+    border-radius: 100px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: white;
+    display: inline-block;
+}
+
+.actionsCell {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.iconBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.iconBtn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.iconBtn.danger {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.iconBtn.danger:hover {
+    background: var(--danger);
+    color: white;
+}
+
+.iconBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.dangerBtn {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.dangerBtn:hover {
+    background: var(--danger);
+    color: white;
+}
+
+.empty {
+    text-align: center;
+    padding: 2rem;
+    color: var(--text-muted);
+}
+
+.loading {
+    text-align: center;
+    padding: 1.5rem;
+    color: var(--text-muted);
+}
+
+.btn {
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 0.55rem 1.1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.btnPrimary {
+    background: var(--primary);
+    color: white;
+}
+
+.btnPrimary:hover:not(:disabled) {
+    background: var(--primary-hover);
+}
+
+.btnSecondary {
+    background: var(--bg-main);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+}
+
+.btnSecondary:hover:not(:disabled) {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.bulkActions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-left: auto;
+    align-items: center;
+}
+
+.previewOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.previewPanel {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    width: 100%;
+    max-width: 900px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.compactUploadPanel {
+    max-width: 640px;
+}
+
+.previewHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-main);
+}
+
+.previewHeader h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-main);
+}
+
+.previewClose {
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    cursor: pointer;
+    color: var(--text-muted);
+}
+
+.previewBody {
+    padding: 1rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.filePreview {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: #000;
+}
+
+.filePreview img {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.filePreview video {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.embedLink {
+    color: var(--primary);
+    text-decoration: underline;
+    font-size: 0.85rem;
+}
+
+@media print {
+    .panel {
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        background: white;
+    }
+}
+
+@media (max-width: 640px) {
+    .panel {
+        padding: 1rem;
+    }
+    .formGrid {
+        grid-template-columns: 1fr;
+    }
+    .uploadActions {
+        flex-direction: column;
+    }
+    .actionsCell {
+        flex-direction: column;
+    }
+    .iconBtn {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 0.35rem 0.6rem;
+    }
+}

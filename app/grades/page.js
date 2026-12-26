@@ -1,11 +1,14 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
+import { printArchiveDocument } from '@/utils/printArchiveDocument';
 import EmployeeHeader from '@/components/EmployeeHeader';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const GRADE_LEVELS = [
@@ -29,6 +32,12 @@ const MOVEMENT_TYPES = [
     { label: 'ترقية بالاختيار', value: 'ترقية بالاختيار' },
     { label: 'تسوية مؤهل/درجة', value: 'تسوية مؤهل/درجة' }
 ];
+
+const GRADE_HISTORY_ARCHIVE_CATEGORIES = {
+    'ترقية بالأقدمية/المدة': 'grade-seniority-promotion',
+    'ترقية بالاختيار': 'grade-selection-promotion',
+    'تسوية مؤهل/درجة': 'grade-qualification-settlement'
+};
 
 const PERMANENT_GRADE_FIELDS = [
     'functional_group', 'qualitative_group', 'appointed_grade', 'appointed_grade_date'
@@ -177,8 +186,11 @@ const formatDateDisplay = (dateStr) => {
 
 export default function GradesPage() {
     const { activeEmployee } = useEmployee();
-    const { hasRole } = useAuth();
+    const { user, hasRole } = useAuth();
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
+    const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
+    const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
+    const showActions = canEdit || canArchive;
 
     const [gradeData, setGradeData] = useState({
         functional_group: '', qualitative_group: '', appointed_grade: '', appointed_grade_date: '',
@@ -193,6 +205,11 @@ export default function GradesPage() {
     const [saving, setSaving] = useState(false);
     const [functionalGroupCanonical, setFunctionalGroupCanonical] = useState(null);
     const [eligibility, setEligibility] = useState(null);
+    const [archiveDocuments, setArchiveDocuments] = useState([]);
+    const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
+    const [archiveStatusError, setArchiveStatusError] = useState(null);
+    const [archiveModal, setArchiveModal] = useState(null);
+    const [deletingHistoryId, setDeletingHistoryId] = useState(null);
 
     useEffect(() => {
         if (!activeEmployee) return;
@@ -341,6 +358,83 @@ export default function GradesPage() {
         }
     };
 
+    const loadGradeArchiveDocuments = useCallback(async () => {
+        const employeeId = activeEmployee?.employee_id;
+        if (!employeeId || !canArchive) {
+            setArchiveDocuments([]);
+            setArchiveStatusLoading(false);
+            setArchiveStatusError(null);
+            return;
+        }
+
+        setArchiveStatusLoading(true);
+        setArchiveStatusError(null);
+        try {
+            const categoryCodes = [...new Set(Object.values(GRADE_HISTORY_ARCHIVE_CATEGORIES))];
+            const responses = await Promise.all(categoryCodes.map((categoryCode) => (
+                apiFetch(`/api/archive/${employeeId}/documents?category_code=${categoryCode}`)
+            )));
+            const documents = [];
+            for (const response of responses) {
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.message || 'فشل تحميل مستندات الأرشيف');
+                }
+                const data = await response.json();
+                if (!Array.isArray(data) && !Array.isArray(data?.documents)) {
+                    throw new Error('استجابة مستندات الأرشيف غير صالحة');
+                }
+                documents.push(...(Array.isArray(data) ? data : data.documents));
+            }
+            setArchiveDocuments(documents.filter((document) => document.source_module === 'grade-history'));
+        } catch (error) {
+            console.error('Failed to load grade archive documents:', error);
+            setArchiveStatusError('تعذر تحميل حالة الأرشفة');
+        } finally {
+            setArchiveStatusLoading(false);
+        }
+    }, [activeEmployee?.employee_id, canArchive]);
+
+    useEffect(() => {
+        loadGradeArchiveDocuments();
+    }, [loadGradeArchiveDocuments]);
+
+    const getGradeArchiveDocument = (record, categoryCode) => archiveDocuments.find((document) => (
+        document.source_module === 'grade-history'
+        && String(document.source_record_id) === String(record.history_id)
+        && document.category_code === categoryCode
+    ));
+
+    const canModifyArchiveDocument = (document) => (
+        ['draft', 'pending-review', 'rejected'].includes(document.status)
+        && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
+    );
+
+    const handleDeleteHistory = async (historyId) => {
+        if (!window.confirm('سيتم حذف سجل حركة الدرجة وملفات الأرشيف المرتبطة به نهائيًا. هل تريد المتابعة؟')) return;
+        setDeletingHistoryId(historyId);
+        try {
+            const response = await apiFetch(
+                `/api/details/${activeEmployee.employee_id}/grade-history/${historyId}`,
+                { method: 'DELETE' }
+            );
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل حذف سجل حركة الدرجة');
+                return;
+            }
+            alert(result.cleanupPending
+                ? 'تم حذف السجل والأرشيف، لكن تعذر تنظيف بعض الملفات؛ يرجى مراجعة مسؤول النظام.'
+                : 'تم حذف السجل وملفات الأرشيف المرتبطة به.');
+            await Promise.all([fetchRecords(), loadGradeArchiveDocuments()]);
+        } catch (error) {
+            console.error('Failed to delete grade history record:', error);
+            alert(`فشل حذف السجل: ${error.message}`);
+        } finally {
+            setDeletingHistoryId(null);
+        }
+    };
+
     const functionalGroupMismatch = gradeData.functional_group && functionalGroupCanonical
         && gradeData.functional_group !== functionalGroupCanonical;
     const functionalGroupForCalculation = gradeData.functional_group
@@ -373,9 +467,9 @@ export default function GradesPage() {
                         <FormField readOnly label="تاريخ أقدمية التعيين" type="date" value={workStartDate} />
                         <div className={styles.formActions}>
                             {canEdit && (
-                                <button type="submit" className={styles.saveBtn} disabled={saving}>
+                                <Button type="submit" variant="primary" size="md" disabled={saving}>
                                     {saving ? 'جاري الحفظ...' : 'حفظ البيانات'}
-                                </button>
+                                </Button>
                             )}
                             {!canEdit && <p className={styles.readonlyNote}>وضع العرض فقط: لا تملك صلاحية تعديل هذه البيانات.</p>}
                         </div>
@@ -424,9 +518,9 @@ export default function GradesPage() {
 
                         <div className={styles.formActions}>
                             {canEdit && (
-                                <button type="submit" className={styles.saveBtn} disabled={saving}>
+                                <Button type="submit" variant="primary" size="md" disabled={saving}>
                                     {saving ? 'جاري الحفظ...' : 'حفظ البيانات'}
-                                </button>
+                                </Button>
                             )}
                             {!canEdit && <p className={styles.readonlyNote}>وضع العرض فقط: لا تملك صلاحية تعديل هذه البيانات.</p>}
                         </div>
@@ -438,6 +532,7 @@ export default function GradesPage() {
                         <table className={styles.historyTable}>
                             <thead>
                                 <tr>
+                                    <th>معرّف السجل</th>
                                     <th>التاريخ</th>
                                     <th>من الدرجة</th>
                                     <th>إلى الدرجة</th>
@@ -446,21 +541,129 @@ export default function GradesPage() {
                                     <th>رقم القرار</th>
                                     <th>تاريخ القرار</th>
                                     <th>ملاحظات</th>
+                                    <th>حالة الأرشفة</th>
+                                    {showActions && <th>الإجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
-                                {gradeHistory.length > 0 ? gradeHistory.map((h) => (
-                                    <tr key={h.history_id}>
-                                        <td>{formatDateDisplay(h.promotion_date || h.settlement_date || h.decision_date)}</td>
-                                        <td>{h.from_grade || '---'}</td>
-                                        <td>{h.to_grade || '---'}</td>
-                                        <td>{h.functional_group || '---'}</td>
-                                        <td>{h.movement_type || '---'}</td>
-                                        <td>{h.decision_number || '---'}</td>
-                                        <td>{formatDateDisplay(h.decision_date)}</td>
-                                        <td>{h.notes || '---'}</td>
-                                    </tr>
-                                )) : <tr><td colSpan="8">لا يوجد سجلات تدرج وظيفي</td></tr>}
+                                {gradeHistory.length > 0 ? gradeHistory.map((h) => {
+                                    const archiveCategoryCode = GRADE_HISTORY_ARCHIVE_CATEGORIES[h.movement_type];
+                                    const archiveDocument = archiveCategoryCode
+                                        ? getGradeArchiveDocument(h, archiveCategoryCode)
+                                        : null;
+                                    const canModifyDocument = archiveDocument && canModifyArchiveDocument(archiveDocument);
+                                    const archiveStatusColor = archiveDocument
+                                        ? ({
+                                            draft: '#92400e',
+                                            'pending-review': '#1d4ed8',
+                                            rejected: '#b91c1c',
+                                            approved: '#166534',
+                                            archived: '#3730a3',
+                                            deleted: '#475569'
+                                        }[archiveDocument.status] || '#64748b')
+                                        : null;
+                                    const archiveStatusLabel = archiveDocument
+                                        ? ({
+                                            draft: 'مسودة',
+                                            'pending-review': 'قيد المراجعة',
+                                            rejected: 'مرفوض',
+                                            approved: 'معتمد',
+                                            archived: 'مؤرشف',
+                                            deleted: 'محذوف'
+                                        }[archiveDocument.status] || archiveDocument.status)
+                                        : null;
+
+                                    return (
+                                        <tr key={h.history_id}>
+                                            <td>{h.history_id}</td>
+                                            <td>{formatDateDisplay(h.promotion_date || h.settlement_date || h.decision_date)}</td>
+                                            <td>{h.from_grade || '---'}</td>
+                                            <td>{h.to_grade || '---'}</td>
+                                            <td>{h.functional_group || '---'}</td>
+                                            <td>{h.movement_type || '---'}</td>
+                                            <td>{h.decision_number || '---'}</td>
+                                            <td>{formatDateDisplay(h.decision_date)}</td>
+                                            <td>{h.notes || '---'}</td>
+                                            <td>
+                                                {!canArchive || !archiveCategoryCode ? (
+                                                    '—'
+                                                ) : archiveStatusLoading ? (
+                                                    'جاري التحميل...'
+                                                ) : archiveStatusError ? (
+                                                    <span style={{ color: 'var(--danger)' }}>{archiveStatusError}</span>
+                                                ) : archiveDocument ? (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.25rem' }}>
+                                                        <span style={{ color: archiveStatusColor, background: '#f1f5f9', borderRadius: '999px', padding: '0.25rem 0.65rem', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                            {archiveStatusLabel}
+                                                        </span>
+                                                        <small style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                            رقم الأرشيف: {archiveDocument.archive_number || `GRADEHIST-${h.history_id}`}
+                                                        </small>
+                                                    </div>
+                                                ) : (
+                                                    <span style={{ color: 'var(--text-muted)' }}>لا يوجد مستند مرفوع</span>
+                                                )}
+                                            </td>
+                                            {showActions && (
+                                                <td>
+                                                    <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                        {canEdit && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="danger"
+                                                                size="sm"
+                                                                onClick={() => handleDeleteHistory(h.history_id)}
+                                                                disabled={deletingHistoryId === h.history_id}
+                                                            >
+                                                                {deletingHistoryId === h.history_id ? 'جاري الحذف...' : 'حذف'}
+                                                            </Button>
+                                                        )}
+                                                        {canArchive && archiveCategoryCode && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="sm"
+                                                                onClick={() => setArchiveModal({ record: h, categoryCode: archiveCategoryCode, document: null, mode: 'create' })}
+                                                            >
+                                                                أرشفة الحركة
+                                                            </Button>
+                                                        )}
+                                                        {canArchive && canModifyDocument && (
+                                                            <>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="primary"
+                                                                    size="sm"
+                                                                    onClick={() => setArchiveModal({ record: h, categoryCode: archiveCategoryCode, document: archiveDocument, mode: 'append' })}
+                                                                >
+                                                                    رفع ملف آخر
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => setArchiveModal({ record: h, categoryCode: archiveCategoryCode, document: archiveDocument, mode: 'edit' })}
+                                                                >
+                                                                    تعديل المسودة
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                        {canArchive && archiveDocument && archiveDocument.status !== 'deleted' && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => printArchiveDocument(archiveDocument.document_id)}
+                                                            >
+                                                                طباعة
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    );
+                                }) : <tr><td colSpan={showActions ? 11 : 10}>لا يوجد سجلات تدرج وظيفي</td></tr>}
                             </tbody>
                         </table>
                     </div>
@@ -489,6 +692,10 @@ export default function GradesPage() {
                             <span className={styles.summaryValue}>{previousGrades.previous_grade || gradeData.previous_grade || '---'}</span>
                         </div>
                         <div className={styles.summaryItem}>
+                            <span className={styles.summaryLabel}>الدرجة الحالية:</span>
+                            <span className={styles.summaryValue}>{gradeData.current_grade || '---'}</span>
+                        </div>
+                        <div className={styles.summaryItem}>
                             <span className={styles.summaryLabel}>تاريخ الترقية:</span>
                             <span className={styles.summaryValue}>{formatDateDisplay(gradeData.promotion_date)}</span>
                         </div>
@@ -505,6 +712,22 @@ export default function GradesPage() {
                     </div>
                 </Card>
             </div>
+
+            {archiveModal && (
+                <ArchivePanel
+                    key={`${archiveModal.mode}-${archiveModal.document?.document_id || archiveModal.record.history_id}`}
+                    open
+                    compactUpload
+                    compactMode={archiveModal.mode}
+                    existingDocument={archiveModal.document}
+                    sourceModule="grade-history"
+                    categoryCode={archiveModal.categoryCode}
+                    sourceRecordId={archiveModal.record.history_id}
+                    loadOnMount={false}
+                    onUploaded={loadGradeArchiveDocuments}
+                    onClose={() => setArchiveModal(null)}
+                />
+            )}
         </div>
     );
 }

@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
+import Button from '@/components/Button';
+import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 export default function ReportsPage() {
@@ -103,13 +105,13 @@ export default function ReportsPage() {
                     <p>نظرة عامة على حالة القوة البشرية والبيانات الحالية</p>
                 </div>
                 <div className={styles.headerActions}>
-                    <button onClick={() => setShowOptions(!showOptions)} className={styles.optionsBtn}>
+                    <Button onClick={() => setShowOptions(!showOptions)} variant="outline" size="md">
                         ⚙️ تخصيص التقرير
-                    </button>
-                    <button onClick={() => setShowEligibles(prev => !prev)} className={styles.optionsBtn}>
+                    </Button>
+                    <Button onClick={() => setShowEligibles(prev => !prev)} variant="outline" size="md">
                         👥 الموظفون المؤهلون للترقية قريباً
-                    </button>
-                    <button onClick={() => window.print()} className={styles.printBtn}>📄 طباعة التقرير</button>
+                    </Button>
+                    <Button onClick={() => window.print()} variant="secondary" size="md">📄 طباعة التقرير</Button>
                 </div>
             </header>
 
@@ -303,6 +305,8 @@ export default function ReportsPage() {
             </div>
 
             <div className={styles.pageNumber}></div>
+
+            <ArchivePanel open sourceModule="reports" loadOnMount={false} />
         </div>
     );
 }
