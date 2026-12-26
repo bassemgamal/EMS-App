@@ -5,7 +5,6 @@ import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
 import Button from '@/components/Button';
-import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const API = 'http://localhost:5001';
@@ -365,8 +364,6 @@ export default function ReferenceDataPage() {
                     </Card>
                 </div>
             </div>
-
-            <ArchivePanel open sourceModule="reference-data" loadOnMount={false} />
         </div>
     );
 }

@@ -6,7 +6,6 @@ import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
 import FormField from '@/components/FormField';
 import Button from '@/components/Button';
-import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 const BASE_URL = 'http://localhost:5001/api/users';
@@ -455,7 +454,6 @@ export default function UsersPage() {
           </div>
         </div>
       )}
-      <ArchivePanel open sourceModule="users" loadOnMount={false} />
     </div>
   );
 }
