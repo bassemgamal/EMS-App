@@ -677,7 +677,7 @@ export default function RewardsPage() {
                                                     {canEdit && (
                                                         <Button
                                                             type="button"
-                                                            variant="secondary"
+                                                            variant="success"
                                                             size="sm"
                                                             onClick={() => handleEditPenalty(rec)}
                                                             disabled={savingPenaltyEdit}

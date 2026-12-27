@@ -426,7 +426,7 @@ export default function JobDetailsPage() {
                                                 ) : (
                                                     <Button
                                                         onClick={() => handleEditPeriod(p)}
-                                                        variant="primary"
+                                                        variant="success"
                                                         size="sm"
                                                         disabled={!canEdit || deletingPeriodId === p.period_id}
                                                     >

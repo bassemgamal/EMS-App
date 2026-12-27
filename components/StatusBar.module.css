@@ -101,24 +101,6 @@
     font-style: italic;
 }
 
-.printBriefBtn {
-    background: var(--primary);
-    color: white;
-    padding: 2px 10px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    margin-left: 1rem;
-    transition: var(--transition);
-    border: none;
-    cursor: pointer;
-}
-
-.printBriefBtn:hover {
-    background: var(--primary-hover);
-    transform: translateY(-1px);
-}
-
 .clockIcon,
 .userIcon {
     font-size: 1rem;

@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useEmployee } from '@/context/EmployeeContext';
 import { apiFetch } from '@/utils/api';
 import Card from '@/components/Card';
+import cardStyles from '@/components/Card.module.css';
 import Button from '@/components/Button';
 import ReportTemplateSelector from '@/components/ReportTemplateSelector';
 import ReportSectionToggle from '@/components/ReportSectionToggle';
@@ -89,6 +90,48 @@ const formatDateDisplay = (dateStr) => {
     return isNaN(d) ? '---' : d.toLocaleDateString('ar-EG');
 };
 
+const getReportSectionsForExport = () => {
+    const report = document.querySelector(`.${styles.individualReport}`);
+    const reportCards = Array.from(report?.children || []).filter((element) => (
+        element.classList.contains(cardStyles.card)
+    ));
+
+    return reportCards.map((card) => {
+        const title = card.querySelector('h2')?.textContent?.trim() || 'قسم التقرير';
+        const dataItems = Array.from(card.querySelectorAll(`.${styles.dataItem}`));
+        const rows = dataItems.length
+            ? [
+                ['البيان', 'القيمة'],
+                ...dataItems.map((item) => [
+                    item.querySelector('dt')?.textContent?.trim() || '',
+                    item.querySelector('dd')?.textContent?.trim() || '',
+                ]),
+            ]
+            : Array.from(card.querySelectorAll('table tr')).map((row) => (
+                Array.from(row.querySelectorAll('th, td')).map((cell) => cell.textContent?.trim() || '')
+            ));
+
+        return { title, rows, kind: dataItems.length ? 'fields' : 'table' };
+    }).filter((section) => section.rows.length > 0);
+};
+
+const downloadBlob = (blob, fileName) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+const getReportFileName = (employee) => (
+    `تقرير-${employee?.employee_id || 'موظف'}-${employee?.full_name || ''}`
+        .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-')
+        .trim()
+);
+
 export default function ReportsPage() {
     const { user, hasRole } = useAuth();
     const { activeEmployee, setActiveEmployee } = useEmployee();
@@ -100,6 +143,7 @@ export default function ReportsPage() {
     const [masterData, setMasterData] = useState(null);
     const [individualLoading, setIndividualLoading] = useState(false);
     const [individualError, setIndividualError] = useState(null);
+    const [exportError, setExportError] = useState(null);
 
     // Collective / functional status report state
     const [functionalStatusReport, setFunctionalStatusReport] = useState([]);
@@ -197,7 +241,127 @@ export default function ReportsPage() {
     };
 
     const handleSaveTemplate = (templateKey, newTemplates) => {
-        setTemplates(newTemplates);
+        setTemplates((prev) => ({
+            ...prev,
+            activeTemplate: templateKey,
+            templates: newTemplates,
+        }));
+    };
+
+    const handleExportExcel = async () => {
+        setExportError(null);
+        try {
+            const sections = getReportSectionsForExport();
+            if (!sections.length) throw new Error('No report sections are available to export.');
+
+            const { createReportExcelBlob } = await import('@/utils/reportExcel');
+            const employee = masterData?.employee || activeEmployee;
+            const templateLabel = templates.activeTemplate === 'summary' ? 'المختصر' : 'الشامل';
+            const blob = createReportExcelBlob({ employee, templateLabel, sections });
+            downloadBlob(
+                blob,
+                `${getReportFileName(employee)}.xlsx`
+            );
+        } catch (error) {
+            console.error('Failed to export report to Excel:', error);
+            setExportError('تعذر تصدير التقرير إلى Excel.');
+        }
+    };
+
+    const handleExportWord = async () => {
+        setExportError(null);
+        try {
+            const sections = getReportSectionsForExport();
+            if (!sections.length) throw new Error('No report sections are available to export.');
+
+            const {
+                AlignmentType,
+                BorderStyle,
+                Document,
+                Packer,
+                Paragraph,
+                Table,
+                TableCell,
+                TableRow,
+                TextRun,
+                WidthType,
+            } = await import('docx');
+            const employee = masterData?.employee || activeEmployee;
+            const paragraph = (text, options = {}) => new Paragraph({
+                bidirectional: true,
+                alignment: AlignmentType.RIGHT,
+                spacing: { after: 100 },
+                children: [
+                    new TextRun({
+                        text,
+                        font: 'Arial',
+                        rightToLeft: true,
+                        ...options,
+                    }),
+                ],
+            });
+            const tableBorders = {
+                top: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+                bottom: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+                left: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+                right: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+                insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+                insideVertical: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+            };
+            const createWordTable = (rows) => {
+                const columnCount = Math.max(1, ...rows.map((row) => row.length));
+                return new Table({
+                    width: { size: 100, type: WidthType.PERCENTAGE },
+                    columnWidths: Array(columnCount).fill(Math.floor(10000 / columnCount)),
+                    visuallyRightToLeft: true,
+                    borders: tableBorders,
+                    rows: rows.map((row, rowIndex) => new TableRow({
+                        tableHeader: rowIndex === 0,
+                        cantSplit: true,
+                        children: Array.from({ length: columnCount }, (_, columnIndex) => (
+                            new TableCell({
+                                margins: { top: 90, bottom: 90, left: 100, right: 100 },
+                                ...(rowIndex === 0 ? { shading: { fill: 'DBEAFE' } } : {}),
+                                children: [paragraph(String(row[columnIndex] || ''), {
+                                    bold: rowIndex === 0,
+                                    size: 20,
+                                })],
+                            })
+                        )),
+                    })),
+                });
+            };
+            const children = [
+                paragraph('تقرير الموظف الفردي', { bold: true, size: 32, color: '1D4ED8' }),
+                paragraph(`اسم الموظف: ${employee?.full_name || '---'}    رقم الموظف: ${employee?.employee_id || '---'}`, { size: 22 }),
+            ];
+
+            sections.forEach((section) => {
+                children.push(paragraph(section.title, { bold: true, size: 26, color: '1E3A8A' }));
+                children.push(createWordTable(section.rows));
+                children.push(paragraph(''));
+            });
+
+            const documentFile = new Document({
+                sections: [{
+                    properties: {
+                        page: {
+                            size: { width: 11906, height: 16838 },
+                            margin: { top: 720, right: 720, bottom: 720, left: 720 },
+                        },
+                    },
+                    children,
+                }],
+            });
+            const blob = await Packer.toBlob(documentFile);
+            downloadBlob(
+                blob,
+                `${getReportFileName(employee)}.docx`
+            );
+        } catch (error) {
+            console.error('Failed to export report to Word:', error);
+            setExportError('تعذر تصدير التقرير إلى Word.');
+        }
     };
 
     const handleFilterChange = (key, value) => {
@@ -697,7 +861,14 @@ export default function ReportsPage() {
                     <Button variant="primary" size="md" onClick={() => window.print()}>
                         📄 طباعة التقرير الفردي
                     </Button>
+                    <Button variant="success" size="md" onClick={handleExportExcel}>
+                        📊 تصدير Excel
+                    </Button>
+                    <Button variant="secondary" size="md" onClick={handleExportWord}>
+                        📝 تصدير Word
+                    </Button>
                 </div>
+                {exportError && <p className={styles.exportError} role="alert">{exportError}</p>}
             </div>
         );
     };
@@ -946,7 +1117,7 @@ export default function ReportsPage() {
                         onClick={() => setActiveTab('individual')}
                         className={styles.tabBtn}
                     >
-                        👤 التقارير الفردية
+                        👤  بيان حالة وظيفية مخصص
                     </Button>
                     <Button
                         variant={activeTab === 'collective' ? 'primary' : 'outline'}

@@ -740,7 +740,7 @@ export default function GradesPage() {
                                                             <>
                                                                 <Button
                                                                     type="button"
-                                                                    variant="secondary"
+                                                                    variant="success"
                                                                     size="sm"
                                                                     onClick={() => handleEditHistory(h)}
                                                                     disabled={savingHistoryEdit}

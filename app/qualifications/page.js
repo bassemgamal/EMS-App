@@ -444,7 +444,7 @@ export default function QualificationsCoursesPage() {
                                                         {canEdit && (
                                                             <Button
                                                                 type="button"
-                                                                variant="secondary"
+                                                                variant="success"
                                                                 size="sm"
                                                                 onClick={() => handleEditRecord('qualification', reg)}
                                                                 disabled={editSaving}
@@ -600,7 +600,7 @@ export default function QualificationsCoursesPage() {
                                                         {canEdit && (
                                                             <Button
                                                                 type="button"
-                                                                variant="secondary"
+                                                                variant="success"
                                                                 size="sm"
                                                                 onClick={() => handleEditRecord('course', reg)}
                                                                 disabled={editSaving}

@@ -1,15 +1,17 @@
 .card {
-    margin-bottom: 1.5rem;
+    min-width: 0;
+    height: 100%;
+    margin-bottom: 0;
 }
 
 .templateInfo {
-    margin-bottom: 0.75rem;
-    padding-bottom: 0.75rem;
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.5rem;
     border-bottom: 1px solid var(--border-color);
 }
 
 .activeLabel {
-    font-size: 0.9rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
     display: block;
 }
@@ -21,20 +23,23 @@
 
 .sectionsGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1rem;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin-bottom: 0.65rem;
 }
 
 .sectionLabel {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.875rem;
+    min-width: 0;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
     color: var(--text-main);
     cursor: pointer;
-    padding: 0.5rem;
+    padding: 0.35rem 0.4rem;
     border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
     transition: var(--transition);
 }
 
@@ -45,6 +50,7 @@
 .sectionLabel input[type="checkbox"] {
     width: 1.1rem;
     height: 1.1rem;
+    flex: 0 0 auto;
     accent-color: var(--primary);
     cursor: pointer;
 }
@@ -56,4 +62,22 @@
 
 .saveBtn {
     min-width: 140px;
+}
+
+@media (max-width: 1050px) {
+    .sectionsGrid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 850px) {
+    .sectionsGrid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .sectionsGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }

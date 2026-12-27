@@ -76,6 +76,18 @@
   background: #16a34a;
 }
 
+.btnAccent {
+  background: #7e22ce;
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.btnAccent:hover:not(:disabled) {
+  background: #6b21a8;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
 .btnSecondary {
   background: var(--secondary);
   color: #ffffff;

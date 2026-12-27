@@ -10,7 +10,7 @@ import ArchivePanel from '@/components/ArchivePanel';
 import styles from './page.module.css';
 
 export default function Home() {
-  const { setActiveEmployee } = useEmployee();
+  const { activateEmployee } = useEmployee();
   const { user, hasRole } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,9 +94,14 @@ export default function Home() {
     fetchEmployees(searchQuery);
   };
 
-  const handleViewDetails = (emp) => {
-    setActiveEmployee(emp);
-    alert('تم تفعيل الموظف');
+  const handleViewDetails = async (emp) => {
+    try {
+      const activated = await activateEmployee(emp);
+      if (activated) alert('تم تفعيل الموظف وتحديث المؤشرات');
+    } catch (error) {
+      console.error('Failed to activate employee and refresh indicators:', error);
+      alert('تم تفعيل الموظف، لكن تعذر تحديث جميع المؤشرات. تحقق من الاتصال بالخادم ثم أعد المحاولة.');
+    }
   };
 
   const handleEditEmployee = (emp) => {
@@ -282,7 +287,7 @@ export default function Home() {
                         </Button>
                       )}
                       <Button
-                        variant="success"
+                        variant="accent"
                         size="sm"
                         onClick={() => handleViewDetails(emp)}
                       >

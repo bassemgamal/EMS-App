@@ -469,7 +469,7 @@ export default function FinancialDeclarationsPage() {
                                                         {canEdit && (
                                                             <Button
                                                                 type="button"
-                                                                variant="secondary"
+                                                                variant="success"
                                                                 size="sm"
                                                                 onClick={() => handleEditDeclaration(record)}
                                                                 disabled={saving}

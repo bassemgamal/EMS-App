@@ -597,7 +597,7 @@ export default function PerformancePage() {
                                                             {canEdit && (
                                                                 <Button
                                                                     type="button"
-                                                                    variant="secondary"
+                                                                    variant="success"
                                                                     size="sm"
                                                                     onClick={() => handleEdit(reg)}
                                                                     disabled={editSaving}

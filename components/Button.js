@@ -5,6 +5,7 @@ const VARIANTS = {
   primary: styles.btnPrimary,
   danger: styles.btnDanger,
   success: styles.btnSuccess,
+  accent: styles.btnAccent,
   secondary: styles.btnSecondary,
   ghost: styles.btnGhost,
   ghostDanger: styles.btnGhostDanger,
