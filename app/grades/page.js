@@ -191,7 +191,7 @@ const formatDateDisplay = (dateStr) => {
 };
 
 export default function GradesPage() {
-    const { activeEmployee } = useEmployee();
+    const { activeEmployee, refreshEmployeeHeaderData } = useEmployee();
     const { user, hasRole } = useAuth();
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
@@ -390,6 +390,7 @@ export default function GradesPage() {
                 const history = await historyRes.json();
                 setGradeHistory(Array.isArray(history) ? history : []);
             }
+            await refreshEmployeeHeaderData();
         } catch (error) {
             console.error('Fetch failed:', error);
         }
@@ -550,7 +551,7 @@ export default function GradesPage() {
 
     return (
         <div className={styles.container}>
-            <EmployeeHeader currentGrade={gradeData.current_grade} />
+            <EmployeeHeader />
             <div className={styles.layout}>
                 {functionalGroupMismatch && (
                     <div className={styles.mismatchBanner}>

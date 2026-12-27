@@ -1,6 +1,6 @@
 .container {
-    padding: 2rem;
-    max-width: 1200px;
+    width: 100%;
+    max-width: 1100px;
     margin: 0 auto;
 }
 
@@ -161,6 +161,9 @@
 }
 
 .historyTableWrapper {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow-x: auto;
     margin-top: 0.5rem;
 }

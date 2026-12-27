@@ -1,75 +1,14 @@
 "use client";
-import { useState, useEffect } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
-import { apiFetch } from '@/utils/api';
 import styles from './EmployeeHeader.module.css';
 
-const API = 'http://localhost:5001';
-
-const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
-    const { activeEmployee, setActiveEmployee, leaveSummary } = useEmployee();
-    const [statusLoading, setStatusLoading] = useState(false);
-    const [workSystem, setWorkSystem] = useState(null);
+const EmployeeHeader = () => {
+    const { activeEmployee, employeeHeaderData, leaveSummary } = useEmployee();
     const employeeId = activeEmployee?.employee_id;
-
-    useEffect(() => {
-        if (!employeeId) return;
-        let isCurrentEmployee = true;
-        setStatusLoading(true);
-        apiFetch(`${API}/api/details/${employeeId}/transfers`)
-            .then(res => {
-                if (!res.ok) throw new Error('فشل تحميل الحالة');
-                return res.json();
-            })
-            .then(data => {
-                const records = Array.isArray(data) ? data : [];
-                const effectiveRecord = records.find((record) =>
-                    record.is_executed === 1
-                    || record.is_executed === true
-                    || !['نقل', 'إعارة', 'ندب'].includes(record.transfer_type)
-                );
-                if (isCurrentEmployee) {
-                    setActiveEmployee(previous => previous?.employee_id === employeeId
-                        ? { ...previous, employment_status: effectiveRecord?.transfer_type || null }
-                        : previous);
-                }
-            })
-            .catch(error => console.error('Failed to load employment status:', error))
-            .finally(() => {
-                if (isCurrentEmployee) setStatusLoading(false);
-            });
-        return () => {
-            isCurrentEmployee = false;
-        };
-    }, [employeeId, setActiveEmployee]);
-
-    useEffect(() => {
-        if (!employeeId) {
-            setWorkSystem(null);
-            return;
-        }
-
-        let isCurrentEmployee = true;
-        setWorkSystem(null);
-        apiFetch(`${API}/api/details/${employeeId}/job-details`)
-            .then(res => {
-                if (!res.ok) throw new Error('فشل تحميل نظام العمل');
-                return res.json();
-            })
-            .then(data => {
-                if (isCurrentEmployee) setWorkSystem(data?.work_system || null);
-            })
-            .catch(error => {
-                console.error('Failed to load work system:', error);
-                if (isCurrentEmployee) setWorkSystem(null);
-            });
-
-        return () => {
-            isCurrentEmployee = false;
-        };
-    }, [employeeId, jobDetailsVersion]);
-
-    const statusLabel = statusLoading ? 'جاري التحميل...' : (activeEmployee?.employment_status || '---');
+    const headerData = employeeHeaderData?.employeeId === employeeId ? employeeHeaderData : null;
+    const displayedGrade = headerData?.currentGrade ?? activeEmployee?.current_grade ?? 'غير مسجل';
+    const workSystem = headerData?.workSystem ?? activeEmployee?.work_system ?? 'عمل كامل';
+    const statusLabel = activeEmployee?.employment_status || 'غير مسجل';
 
     const leaveStatus = leaveSummary?.activeLeaveStatus || 'لا يوجد';
     const activeLeaveType = leaveSummary?.activeLeaveType;
@@ -93,19 +32,15 @@ const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
                 </div>
             </div>
             <div className={styles.badges}>
-                {currentGrade !== undefined && (
-                    <div className={styles.gradeBadge}>
-                        الدرجة الحالية: {currentGrade || '---'}
-                    </div>
-                )}
+                <div className={styles.gradeBadge}>
+                    الدرجة الحالية: {displayedGrade}
+                </div>
                 <div className={styles.badge}>
                     الحالة: {statusLabel}
                 </div>
-                {workSystem && (
-                    <div className={styles.workSystemBadge}>
-                        نظام العمل: {workSystem}
-                    </div>
-                )}
+                <div className={styles.workSystemBadge}>
+                    نظام العمل: {workSystem}
+                </div>
                 <div className={styles.leaveBadge}>
                     إجازة/ غياب: {leaveStatus === 'سارية' && activeLeaveType ? `${activeLeaveType} - ` : ''}{leaveStatus}
                     {hajjUsed && <span className={styles.hajjTag}>حج مستخدم</span>}

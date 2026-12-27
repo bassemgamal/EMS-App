@@ -1,5 +1,6 @@
 .container {
-  max-width: 1200px;
+  width: 100%;
+  max-width: 1100px;
   margin: 0 auto;
 }
 
@@ -176,6 +177,9 @@
 }
 
 .tableScroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
 }
 

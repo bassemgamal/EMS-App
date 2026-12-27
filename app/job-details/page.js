@@ -23,7 +23,7 @@ const ARCHIVE_STATUSES = {
 };
 
 export default function JobDetailsPage() {
-    const { activeEmployee } = useEmployee();
+    const { activeEmployee, refreshEmployeeHeaderData } = useEmployee();
     const { hasRole, user } = useAuth();
     const canEdit = hasRole(['ADMIN', 'MANAGER']);
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
@@ -46,7 +46,6 @@ export default function JobDetailsPage() {
     const [archiveStatusLoading, setArchiveStatusLoading] = useState(false);
     const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [optionsLoading, setOptionsLoading] = useState(false);
-    const [jobDetailsVersion, setJobDetailsVersion] = useState(0);
     const [periods, setPeriods] = useState([]);
     const [periodsLoading, setPeriodsLoading] = useState(false);
     const [editingPeriodId, setEditingPeriodId] = useState(null);
@@ -221,8 +220,16 @@ export default function JobDetailsPage() {
 
             setEditingPeriodId(null);
             await loadPeriods();
-            setJobDetailsVersion(version => version + 1);
-            alert('تم حفظ البيانات الوظيفية بنجاح!');
+            let headerRefreshFailed = false;
+            try {
+                await refreshEmployeeHeaderData();
+            } catch (error) {
+                console.error('Failed to refresh employee header after saving job details:', error);
+                headerRefreshFailed = true;
+            }
+            alert(headerRefreshFailed
+                ? 'تم حفظ البيانات الوظيفية، لكن تعذر تحديث مؤشرات رأس الموظف. يرجى إعادة تحميل الصفحة.'
+                : 'تم حفظ البيانات الوظيفية بنجاح!');
         } catch (error) {
             console.error('Save failed:', error);
             alert(error.message || 'فشل حفظ البيانات الوظيفية');
@@ -246,10 +253,20 @@ export default function JobDetailsPage() {
             const result = await response.json();
             setPeriods(prev => prev.filter(p => p.period_id !== periodId));
             if (editingPeriodId === periodId) setEditingPeriodId(null);
+            let headerRefreshFailed = false;
+            try {
+                await refreshEmployeeHeaderData();
+            } catch (error) {
+                console.error('Failed to refresh employee header after deleting work-system period:', error);
+                headerRefreshFailed = true;
+            }
             await loadWorkSystemArchiveDocuments();
-            alert(result.cleanupPending
+            const message = result.cleanupPending
                 ? 'تم حذف السجل ومستندات الأرشيف، لكن تعذر حذف بعض الملفات من وحدة التخزين؛ يرجى مراجعة مسؤول النظام.'
-                : `تم حذف السجل وجميع مستندات الأرشيف المرتبطة به نهائيًا (${result.archiveDocumentsDeleted} مستند).`);
+                : `تم حذف السجل وجميع مستندات الأرشيف المرتبطة به نهائيًا (${result.archiveDocumentsDeleted} مستند).`;
+            alert(headerRefreshFailed
+                ? `${message} تعذر تحديث مؤشرات رأس الموظف؛ يرجى إعادة تحميل الصفحة.`
+                : message);
         } catch (error) {
             console.error('Delete failed:', error);
             alert(error.message || 'فشل حذف السجل والأرشيف المرتبط به.');
@@ -279,7 +296,7 @@ export default function JobDetailsPage() {
 
     return (
         <div className={styles.container}>
-            <EmployeeHeader jobDetailsVersion={jobDetailsVersion} />
+            <EmployeeHeader />
             <Card title="البيانات الوظيفية" actions={
                 canEdit ? (
                     <Button onClick={handleSave} variant="primary" size="md" disabled={saving}>

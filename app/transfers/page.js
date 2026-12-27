@@ -66,7 +66,7 @@ const ARCHIVE_STATUS_COLORS = {
 };
 
 export default function TransfersPage() {
-    const { activeEmployee, setActiveEmployee } = useEmployee();
+    const { activeEmployee, setActiveEmployee, refreshEmployeeHeaderData } = useEmployee();
     const { user, hasRole } = useAuth();
     const [records, setRecords] = useState([]);
     const [statusOptions, setStatusOptions] = useState([]);
@@ -157,8 +157,9 @@ export default function TransfersPage() {
                 }
                 return { ...previous, employment_status: employmentStatus };
             });
+            await refreshEmployeeHeaderData();
         } catch (error) { console.error('Fetch failed:', error); } finally { setLoading(false); }
-    }, [employeeId, setActiveEmployee]);
+    }, [employeeId, setActiveEmployee, refreshEmployeeHeaderData]);
 
     const loadTransferArchiveDocuments = useCallback(async () => {
         const employeeId = activeEmployee?.employee_id;

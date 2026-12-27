@@ -55,6 +55,7 @@ export default function LayoutWrapper({ children }) {
             <main id="main-content" style={{
                 marginRight: isCollapsed ? '5rem' : '16.25rem',
                 flex: 1,
+                minWidth: 0,
                 minHeight: '100vh',
                 background: 'var(--bg-main)',
                 padding: '2rem',
