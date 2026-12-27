@@ -24,14 +24,161 @@
     font-weight: 600;
 }
 
+.tableWrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
 .table {
     width: 100%;
-    border-collapse: collapse;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .table th,
 .table td {
-    padding: 1rem;
-    text-align: left;
+    padding: 0.8rem 0.65rem;
+    text-align: center;
+    vertical-align: middle;
     border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
 }
+
+.table th {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.table tbody tr:hover {
+    background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+}
+
+.table td:first-child {
+    white-space: nowrap;
+}
+
+.qualificationTable,
+.courseTable {
+    min-width: 1040px;
+}
+
+.courseTable td:nth-child(3) {
+    white-space: nowrap;
+}
+
+.qualificationFull th:nth-child(1),
+.qualificationFull td:nth-child(1) { width: 6%; }
+.qualificationFull th:nth-child(2),
+.qualificationFull td:nth-child(2) { width: 17%; }
+.qualificationFull th:nth-child(3),
+.qualificationFull td:nth-child(3) { width: 22%; }
+.qualificationFull th:nth-child(4),
+.qualificationFull td:nth-child(4) { width: 10%; }
+.qualificationFull th:nth-child(5),
+.qualificationFull td:nth-child(5) { width: 12%; }
+.qualificationFull th:nth-child(6),
+.qualificationFull td:nth-child(6) { width: 14%; }
+.qualificationFull th:nth-child(7),
+.qualificationFull td:nth-child(7) { width: 19%; }
+
+.qualificationArchiveOnly th:nth-child(1),
+.qualificationArchiveOnly td:nth-child(1) { width: 8%; }
+.qualificationArchiveOnly th:nth-child(2),
+.qualificationArchiveOnly td:nth-child(2) { width: 20%; }
+.qualificationArchiveOnly th:nth-child(3),
+.qualificationArchiveOnly td:nth-child(3) { width: 26%; }
+.qualificationArchiveOnly th:nth-child(4),
+.qualificationArchiveOnly td:nth-child(4) { width: 12%; }
+.qualificationArchiveOnly th:nth-child(5),
+.qualificationArchiveOnly td:nth-child(5) { width: 14%; }
+.qualificationArchiveOnly th:nth-child(6),
+.qualificationArchiveOnly td:nth-child(6) { width: 20%; }
+
+.qualificationActionsOnly th:nth-child(1),
+.qualificationActionsOnly td:nth-child(1) { width: 7%; }
+.qualificationActionsOnly th:nth-child(2),
+.qualificationActionsOnly td:nth-child(2) { width: 18%; }
+.qualificationActionsOnly th:nth-child(3),
+.qualificationActionsOnly td:nth-child(3) { width: 24%; }
+.qualificationActionsOnly th:nth-child(4),
+.qualificationActionsOnly td:nth-child(4) { width: 11%; }
+.qualificationActionsOnly th:nth-child(5),
+.qualificationActionsOnly td:nth-child(5) { width: 13%; }
+.qualificationActionsOnly th:nth-child(6),
+.qualificationActionsOnly td:nth-child(6) { width: 27%; }
+
+.qualificationBasic th:nth-child(1),
+.qualificationBasic td:nth-child(1) { width: 10%; }
+.qualificationBasic th:nth-child(2),
+.qualificationBasic td:nth-child(2) { width: 21%; }
+.qualificationBasic th:nth-child(3),
+.qualificationBasic td:nth-child(3) { width: 27%; }
+.qualificationBasic th:nth-child(4),
+.qualificationBasic td:nth-child(4) { width: 15%; }
+.qualificationBasic th:nth-child(5),
+.qualificationBasic td:nth-child(5) { width: 27%; }
+
+.courseFull th:nth-child(1),
+.courseFull td:nth-child(1) { width: 6%; }
+.courseFull th:nth-child(2),
+.courseFull td:nth-child(2) { width: 21%; }
+.courseFull th:nth-child(3),
+.courseFull td:nth-child(3) { width: 13%; }
+.courseFull th:nth-child(4),
+.courseFull td:nth-child(4) { width: 9%; }
+.courseFull th:nth-child(5),
+.courseFull td:nth-child(5) { width: 12%; }
+.courseFull th:nth-child(6),
+.courseFull td:nth-child(6) { width: 16%; }
+.courseFull th:nth-child(7),
+.courseFull td:nth-child(7) { width: 23%; }
+
+.courseArchiveOnly th:nth-child(1),
+.courseArchiveOnly td:nth-child(1) { width: 8%; }
+.courseArchiveOnly th:nth-child(2),
+.courseArchiveOnly td:nth-child(2) { width: 24%; }
+.courseArchiveOnly th:nth-child(3),
+.courseArchiveOnly td:nth-child(3) { width: 15%; }
+.courseArchiveOnly th:nth-child(4),
+.courseArchiveOnly td:nth-child(4) { width: 11%; }
+.courseArchiveOnly th:nth-child(5),
+.courseArchiveOnly td:nth-child(5) { width: 15%; }
+.courseArchiveOnly th:nth-child(6),
+.courseArchiveOnly td:nth-child(6) { width: 27%; }
+
+.courseActionsOnly th:nth-child(1),
+.courseActionsOnly td:nth-child(1) { width: 7%; }
+.courseActionsOnly th:nth-child(2),
+.courseActionsOnly td:nth-child(2) { width: 22%; }
+.courseActionsOnly th:nth-child(3),
+.courseActionsOnly td:nth-child(3) { width: 14%; }
+.courseActionsOnly th:nth-child(4),
+.courseActionsOnly td:nth-child(4) { width: 10%; }
+.courseActionsOnly th:nth-child(5),
+.courseActionsOnly td:nth-child(5) { width: 13%; }
+.courseActionsOnly th:nth-child(6),
+.courseActionsOnly td:nth-child(6) { width: 34%; }
+
+.courseBasic th:nth-child(1),
+.courseBasic td:nth-child(1) { width: 10%; }
+.courseBasic th:nth-child(2),
+.courseBasic td:nth-child(2) { width: 28%; }
+.courseBasic th:nth-child(3),
+.courseBasic td:nth-child(3) { width: 18%; }
+.courseBasic th:nth-child(4),
+.courseBasic td:nth-child(4) { width: 16%; }
+.courseBasic th:nth-child(5),
+.courseBasic td:nth-child(5) { width: 28%; }

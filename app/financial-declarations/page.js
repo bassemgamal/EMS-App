@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -75,7 +75,7 @@ export default function FinancialDeclarationsPage() {
     const canDelete = hasRole(['ADMIN']);
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
     const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
-    const showActions = canDelete || canArchive;
+    const showActions = canEdit || canDelete || canArchive;
     const [records, setRecords] = useState([]);
     const [gradeData, setGradeData] = useState(null);
     const [gradeHistory, setGradeHistory] = useState([]);
@@ -87,6 +87,8 @@ export default function FinancialDeclarationsPage() {
     const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [archiveModal, setArchiveModal] = useState(null);
     const [deletingDeclarationId, setDeletingDeclarationId] = useState(null);
+    const [editingDeclarationId, setEditingDeclarationId] = useState(null);
+    const declarationFormRef = useRef(null);
 
     const fetchGradeData = async () => {
         if (!activeEmployee) return;
@@ -162,9 +164,16 @@ export default function FinancialDeclarationsPage() {
 
     useEffect(() => {
         setFormData(emptyForm);
+        setEditingDeclarationId(null);
         fetchRecords();
         fetchGradeData();
     }, [activeEmployee]);
+
+    useEffect(() => {
+        if (editingDeclarationId !== null) {
+            declarationFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [editingDeclarationId]);
 
     useEffect(() => {
         loadArchiveDocuments();
@@ -181,7 +190,23 @@ export default function FinancialDeclarationsPage() {
         && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
     );
 
-    const handleAdd = async (event) => {
+    const handleEditDeclaration = (record) => {
+        setEditingDeclarationId(record.declaration_id);
+        setFormData({
+            declaration_year: String(record.declaration_year ?? ''),
+            declaration_number: record.declaration_number || '',
+            declaration_date: formatDate(record.declaration_date),
+            declaration_status: record.declaration_status || '',
+            notes: record.notes || ''
+        });
+    };
+
+    const handleCancelEdit = () => {
+        setEditingDeclarationId(null);
+        setFormData(emptyForm);
+    };
+
+    const handleSave = async (event) => {
         event.preventDefault();
         if (!canEdit) return;
         if (!formData.declaration_year) { alert('سنة الإقرار مطلوبة'); return; }
@@ -191,17 +216,25 @@ export default function FinancialDeclarationsPage() {
 
         setSaving(true);
         try {
-            const res = await apiFetch(`${API_ROOT}/${activeEmployee.employee_id}/financial-declarations`, {
-                method: 'POST',
+            const isEditing = editingDeclarationId !== null;
+            const endpoint = `${API_ROOT}/${activeEmployee.employee_id}/financial-declarations${isEditing ? `/${editingDeclarationId}` : ''}`;
+            const res = await apiFetch(endpoint, {
+                method: isEditing ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(formData)
+                body: JSON.stringify({
+                    ...formData,
+                    notes: formData.notes.trim() || null
+                })
             });
-            if (!res.ok) throw new Error('فشل حفظ الإقرار');
+            const result = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(result.message || (isEditing ? 'فشل تعديل الإقرار' : 'فشل حفظ الإقرار'));
             setFormData(emptyForm);
+            setEditingDeclarationId(null);
             await fetchRecords();
-            alert('تم إضافة الإقرار بنجاح!');
+            alert(isEditing ? 'تم تعديل الإقرار بنجاح' : 'تم إضافة الإقرار بنجاح!');
         } catch (error) {
             console.error('Save financial declaration failed:', error);
+            alert(error.message);
         } finally {
             setSaving(false);
         }
@@ -304,69 +337,87 @@ export default function FinancialDeclarationsPage() {
                 </div>
             </Card>
 
-<Card title="إضافة إقرار ذمة مالية" actions={
-    canEdit ? (
-        <Button type="submit" variant="primary" size="md" disabled={saving} form="financial-declaration-form">
-            {saving ? 'جاري الإضافة...' : 'إضافة الإقرار'}
-        </Button>
-    ) : (
-        <p className={styles.readonlyNote}>وضع العرض فقط</p>
-    )
-}>
-    <form id="financial-declaration-form" onSubmit={handleAdd} className={styles.grid}>
-                    <FormField
-                        disabled={!canEdit}
-                        label="السنة"
-                        type="number"
-                        value={formData.declaration_year}
-                        onChange={(event) => setFormData({ ...formData, declaration_year: event.target.value })}
-                        required
-                    />
-                    <FormField
-                        disabled={!canEdit}
-                        label="رقم الإقرار"
-                        value={formData.declaration_number}
-                        onChange={(event) => setFormData({ ...formData, declaration_number: event.target.value })}
-                        required
-                    />
-                    <FormField
-                        disabled={!canEdit}
-                        label="تاريخ الإقرار"
-                        type="date"
-                        value={formData.declaration_date}
-                        onChange={(event) => setFormData({ ...formData, declaration_date: event.target.value })}
-                        required
-                    />
-                    <FormField
-                        disabled={!canEdit}
-                        label="حالة الإقرار"
-                        type="select"
-                        value={formData.declaration_status}
-                        onChange={(event) => setFormData({ ...formData, declaration_status: event.target.value })}
-                        options={[
-                            { value: 'مقدم', label: 'مقدم' },
-                            { value: 'غير مقدم', label: 'غير مقدم' },
-                            { value: 'قيد المراجعة', label: 'قيد المراجعة' }
-                        ]}
-                        required
-                    />
-                    <div className={styles.fullWidth}>
+            <div ref={declarationFormRef}>
+                <Card
+                    title={editingDeclarationId === null ? 'إضافة إقرار ذمة مالية' : 'تعديل إقرار الذمة المالية'}
+                    actions={canEdit ? (
+                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <Button type="submit" variant="primary" size="md" disabled={saving} form="financial-declaration-form">
+                                {saving ? 'جاري الحفظ...' : editingDeclarationId === null ? 'إضافة الإقرار' : 'حفظ التعديل'}
+                            </Button>
+                            {editingDeclarationId !== null && (
+                                <Button type="button" variant="secondary" size="md" disabled={saving} onClick={handleCancelEdit}>
+                                    إلغاء التعديل
+                                </Button>
+                            )}
+                        </div>
+                    ) : (
+                        <p className={styles.readonlyNote}>وضع العرض فقط</p>
+                    )}
+                >
+                    <form id="financial-declaration-form" onSubmit={handleSave} className={styles.grid}>
                         <FormField
-                            disabled={!canEdit}
-                            label="الملاحظات"
-                            type="textarea"
-                            value={formData.notes}
-                            onChange={(event) => setFormData({ ...formData, notes: event.target.value })}
+                            disabled={!canEdit || saving}
+                            label="السنة"
+                            type="number"
+                            value={formData.declaration_year}
+                            onChange={(event) => setFormData({ ...formData, declaration_year: event.target.value })}
+                            required
                         />
-                    </div>
-                    {!canEdit && <p className={styles.readonlyNote}>وضع العرض فقط</p>}
-                </form>
-            </Card>
+                        <FormField
+                            disabled={!canEdit || saving}
+                            label="رقم الإقرار"
+                            value={formData.declaration_number}
+                            onChange={(event) => setFormData({ ...formData, declaration_number: event.target.value })}
+                            required
+                        />
+                        <FormField
+                            disabled={!canEdit || saving}
+                            label="تاريخ الإقرار"
+                            type="date"
+                            value={formData.declaration_date}
+                            onChange={(event) => setFormData({ ...formData, declaration_date: event.target.value })}
+                            required
+                        />
+                        <FormField
+                            disabled={!canEdit || saving}
+                            label="حالة الإقرار"
+                            type="select"
+                            value={formData.declaration_status}
+                            onChange={(event) => setFormData({ ...formData, declaration_status: event.target.value })}
+                            options={[
+                                { value: 'مقدم', label: 'مقدم' },
+                                { value: 'غير مقدم', label: 'غير مقدم' },
+                                { value: 'قيد المراجعة', label: 'قيد المراجعة' }
+                            ]}
+                            required
+                        />
+                        <div className={styles.fullWidth}>
+                            <FormField
+                                disabled={!canEdit || saving}
+                                label="الملاحظات"
+                                type="textarea"
+                                value={formData.notes}
+                                onChange={(event) => setFormData({ ...formData, notes: event.target.value })}
+                            />
+                        </div>
+                        {!canEdit && <p className={styles.readonlyNote}>وضع العرض فقط</p>}
+                    </form>
+                </Card>
+            </div>
 
             <Card title="سجل إقرارات الذمة المالية">
                 {loading ? <p>جاري التحميل...</p> : (
                     <div className={styles.tableResponsive}>
-                        <table className={styles.table}>
+                        <table className={`${styles.table} ${
+                            canArchive && showActions
+                                ? styles.tableFull
+                                : canArchive
+                                    ? styles.tableArchiveOnly
+                                    : showActions
+                                        ? styles.tableActionsOnly
+                                        : styles.tableBasic
+                        }`}>
                             <thead>
                                 <tr>
                                     <th>معرّف السجل</th>
@@ -415,6 +466,17 @@ export default function FinancialDeclarationsPage() {
                                             {showActions && (
                                                 <td>
                                                     <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                        {canEdit && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => handleEditDeclaration(record)}
+                                                                disabled={saving}
+                                                            >
+                                                                تعديل الإقرار
+                                                            </Button>
+                                                        )}
                                                         {canDelete && (
                                                             <Button
                                                                 type="button"

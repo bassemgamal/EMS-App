@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -16,6 +16,12 @@ const GRADE_LEVELS = [
     'الثالثة (أ)', 'الثالثة (ب)', 'الثالثة (ج)', 'الرابعة (أ)', 'الرابعة (ب)', 'الخامسة (أ)',
     'الخامسة (ب)', 'السادسة (أ)', 'السادسة (ب)'
 ];
+
+const isHigherGrade = (previousGrade, nextGrade) => {
+    const previousRank = GRADE_LEVELS.indexOf(previousGrade);
+    const nextRank = GRADE_LEVELS.indexOf(nextGrade);
+    return previousRank >= 0 && nextRank >= 0 && nextRank < previousRank;
+};
 
 const GRADE_OPTIONS = [{ label: '--- اختر الدرجة ---', value: '' }, ...GRADE_LEVELS.map(g => ({ label: g, value: g }))];
 
@@ -198,6 +204,7 @@ export default function GradesPage() {
         current_grade: '', initial_promotion_date: '', promotion_date: '', movement_type: '',
         decision_number: '', decision_date: '', notes: ''
     });
+    const [promotionFormData, setPromotionFormData] = useState(null);
     const [gradeHistory, setGradeHistory] = useState([]);
     const [qualitativeOptions, setQualitativeOptions] = useState([]);
     const [workStartDate, setWorkStartDate] = useState('');
@@ -210,6 +217,10 @@ export default function GradesPage() {
     const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [archiveModal, setArchiveModal] = useState(null);
     const [deletingHistoryId, setDeletingHistoryId] = useState(null);
+    const [editingHistory, setEditingHistory] = useState(null);
+    const [savingHistoryEdit, setSavingHistoryEdit] = useState(false);
+    const historyEditAnchorRef = useRef(null);
+    const promotionFormValues = promotionFormData || gradeData;
 
     useEffect(() => {
         if (!activeEmployee) return;
@@ -283,28 +294,54 @@ export default function GradesPage() {
         return () => { cancelled = true; };
     }, [activeEmployee]);
 
+    useEffect(() => {
+        if (editingHistory) {
+            historyEditAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [editingHistory]);
+
     const handleSave = async (e, fields) => {
         e.preventDefault();
         if (!canEdit) return;
+        const isPromotionSave = fields.includes('current_grade');
+        const sourceData = isPromotionSave
+            ? promotionFormValues
+            : gradeData;
+        if (isPromotionSave) {
+            const previousGrade = gradeData.current_grade || gradeData.appointed_grade;
+            if (!previousGrade) {
+                alert('يجب تسجيل درجة التعيين قبل إضافة ترقية');
+                return;
+            }
+            if (!isHigherGrade(previousGrade, sourceData.current_grade)) {
+                alert('لا يمكن تسجيل ترقية إلى الدرجة نفسها أو درجة أقل');
+                return;
+            }
+        }
         setSaving(true);
         try {
+            const payload = Object.fromEntries(fields.map((field) => [
+                field,
+                field === 'appointed_grade_date' ? workStartDate : sourceData[field]
+            ]));
+            if (isPromotionSave) {
+                payload.functional_group = gradeData.functional_group;
+                payload.appointed_grade = gradeData.appointed_grade;
+            }
             const res = await apiFetch(`/api/details/${activeEmployee.employee_id}/grades`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.fromEntries(fields.map((field) => [
-                    field,
-                    field === 'appointed_grade_date' ? workStartDate : gradeData[field]
-                ])))
+                body: JSON.stringify(payload)
             });
             const data = await res.json();
             if (!res.ok) {
                 alert(data.message || 'فشل حفظ البيانات');
                 return;
             }
-            alert('تم حفظ البيانات بنجاح');
-            if (data.created) {
-                setGradeData(prev => ({ ...prev, promotion_date: prev.promotion_date }));
+            if (isPromotionSave) {
+                setPromotionFormData(Object.fromEntries(PROMOTION_GRADE_FIELDS.map((field) => [field, ''])));
             }
+            alert('تم حفظ البيانات بنجاح');
             await fetchRecords();
         } catch (error) {
             console.error('Save failed:', error);
@@ -410,6 +447,60 @@ export default function GradesPage() {
         && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
     );
 
+    const handleEditHistory = (record) => {
+        setEditingHistory({
+            history_id: record.history_id,
+            from_grade: record.from_grade || (Number(record.history_id) === Number(firstGradeHistoryId) ? gradeData.appointed_grade : ''),
+            to_grade: record.to_grade || '',
+            functional_group: record.functional_group || '',
+            movement_type: record.movement_type || '',
+            promotion_date: formatDateForInput(record.promotion_date),
+            settlement_date: formatDateForInput(record.settlement_date),
+            decision_number: record.decision_number || '',
+            decision_date: formatDateForInput(record.decision_date),
+            notes: record.notes || ''
+        });
+    };
+
+    const handleSaveHistoryEdit = async (e) => {
+        e.preventDefault();
+        if (!canEdit || !editingHistory) return;
+        setSavingHistoryEdit(true);
+        try {
+            const response = await apiFetch(
+                `/api/details/${activeEmployee.employee_id}/grade-history/${editingHistory.history_id}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        from_grade: editingHistory.from_grade || null,
+                        to_grade: editingHistory.to_grade,
+                        functional_group: editingHistory.functional_group || null,
+                        movement_type: editingHistory.movement_type || null,
+                        promotion_date: editingHistory.promotion_date || null,
+                        settlement_date: editingHistory.settlement_date || null,
+                        decision_number: editingHistory.decision_number || null,
+                        decision_date: editingHistory.decision_date || null,
+                        notes: editingHistory.notes || null
+                    })
+                }
+            );
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل تعديل سجل الترقية');
+                return;
+            }
+            setEditingHistory(null);
+            alert('تم تعديل سجل الترقية بنجاح');
+            await Promise.all([fetchRecords(), loadGradeArchiveDocuments()]);
+        } catch (error) {
+            console.error('Failed to update grade history record:', error);
+            alert(`فشل تعديل السجل: ${error.message}`);
+        } finally {
+            setSavingHistoryEdit(false);
+        }
+    };
+
     const handleDeleteHistory = async (historyId) => {
         if (!window.confirm('سيتم حذف سجل حركة الدرجة وملفات الأرشيف المرتبطة به نهائيًا. هل تريد المتابعة؟')) return;
         setDeletingHistoryId(historyId);
@@ -441,12 +532,19 @@ export default function GradesPage() {
         || functionalGroupCanonical
         || gradeHistory.find((record) => record.functional_group)?.functional_group;
     const previousGrades = getPreviousGrades(functionalGroupForCalculation, gradeData.current_grade);
+    const firstGradeHistoryId = gradeHistory.reduce((firstId, record) => (
+        firstId === null || Number(record.history_id) < Number(firstId) ? record.history_id : firstId
+    ), null);
     const preview = calculatePreview({
+        functional_group: functionalGroupForCalculation,
+        current_grade: promotionFormValues.current_grade,
+        startDate: promotionFormValues.promotion_date || gradeData.appointed_grade_date
+    });
+    const summaryEligibility = calculatePreview({
         functional_group: functionalGroupForCalculation,
         current_grade: gradeData.current_grade,
         startDate: gradeData.promotion_date || gradeData.appointed_grade_date
     });
-    const summaryEligibility = preview;
 
     if (!activeEmployee) return <div className={styles.container}><p>برجاء اختيار موظف أولاً.</p></div>;
 
@@ -478,13 +576,13 @@ export default function GradesPage() {
 
                 <Card title="تسجيل الدرجة الجديدة عند الترقية">
                     <form onSubmit={(e) => handleSave(e, PROMOTION_GRADE_FIELDS)} className={styles.grid}>
-                        <FormField disabled={!canEdit} label="الدرجة الحالية" type="select" options={GRADE_OPTIONS} value={gradeData.current_grade} onChange={(e) => setGradeData({ ...gradeData, current_grade: e.target.value })} />
-                        <FormField disabled={!canEdit} label="تاريخ الترقية" type="date" value={gradeData.promotion_date} onChange={(e) => setGradeData({ ...gradeData, promotion_date: e.target.value })} />
-                        <FormField disabled={!canEdit} label="تاريخ التسوية (إن وجدت)" type="date" value={gradeData.settlement_date} onChange={(e) => setGradeData({ ...gradeData, settlement_date: e.target.value })} />
-                        <FormField disabled={!canEdit} label="نوع الحركة" type="select" options={MOVEMENT_TYPES} value={gradeData.movement_type} onChange={(e) => setGradeData({ ...gradeData, movement_type: e.target.value })} />
-                        <FormField disabled={!canEdit} label="رقم القرار" type="text" value={gradeData.decision_number} onChange={(e) => setGradeData({ ...gradeData, decision_number: e.target.value })} />
-                        <FormField disabled={!canEdit} label="تاريخ قرار الترقية/التسوية" type="date" value={gradeData.decision_date} onChange={(e) => setGradeData({ ...gradeData, decision_date: e.target.value })} />
-                        <FormField disabled={!canEdit} label="ملاحظات" type="textarea" value={gradeData.notes} onChange={(e) => setGradeData({ ...gradeData, notes: e.target.value })} />
+                        <FormField disabled={!canEdit} label="الدرجة الحالية" type="select" options={GRADE_OPTIONS} value={promotionFormValues.current_grade} onChange={(e) => setPromotionFormData({ ...promotionFormValues, current_grade: e.target.value })} />
+                        <FormField disabled={!canEdit} label="تاريخ الترقية" type="date" value={promotionFormValues.promotion_date} onChange={(e) => setPromotionFormData({ ...promotionFormValues, promotion_date: e.target.value })} />
+                        <FormField disabled={!canEdit} label="تاريخ التسوية (إن وجدت)" type="date" value={promotionFormValues.settlement_date} onChange={(e) => setPromotionFormData({ ...promotionFormValues, settlement_date: e.target.value })} />
+                        <FormField disabled={!canEdit} label="نوع الحركة" type="select" options={MOVEMENT_TYPES} value={promotionFormValues.movement_type} onChange={(e) => setPromotionFormData({ ...promotionFormValues, movement_type: e.target.value })} />
+                        <FormField disabled={!canEdit} label="رقم القرار" type="text" value={promotionFormValues.decision_number} onChange={(e) => setPromotionFormData({ ...promotionFormValues, decision_number: e.target.value })} />
+                        <FormField disabled={!canEdit} label="تاريخ قرار الترقية/التسوية" type="date" value={promotionFormValues.decision_date} onChange={(e) => setPromotionFormData({ ...promotionFormValues, decision_date: e.target.value })} />
+                        <FormField disabled={!canEdit} label="ملاحظات" type="textarea" value={promotionFormValues.notes} onChange={(e) => setPromotionFormData({ ...promotionFormValues, notes: e.target.value })} />
 
                         <div className={styles.previewCard}>
                             <h3>معاينة قبل الحفظ (استشارية)</h3>
@@ -526,6 +624,32 @@ export default function GradesPage() {
                         </div>
                     </form>
                 </Card>
+
+                {editingHistory && (
+                    <div ref={historyEditAnchorRef}>
+                        <Card title={`تعديل سجل الترقية رقم ${editingHistory.history_id}`}>
+                            <form onSubmit={handleSaveHistoryEdit} className={styles.grid}>
+                                <FormField disabled={savingHistoryEdit} label="من الدرجة" type="select" options={GRADE_OPTIONS} value={editingHistory.from_grade} onChange={(e) => setEditingHistory({ ...editingHistory, from_grade: e.target.value })} required />
+                                <FormField disabled={savingHistoryEdit} label="إلى الدرجة" type="select" options={GRADE_OPTIONS} value={editingHistory.to_grade} onChange={(e) => setEditingHistory({ ...editingHistory, to_grade: e.target.value })} required />
+                                <FormField disabled={savingHistoryEdit} label="المجموعة الوظيفية" type="select" options={FUNCTIONAL_GROUPS} value={editingHistory.functional_group} onChange={(e) => setEditingHistory({ ...editingHistory, functional_group: e.target.value })} />
+                                <FormField disabled={savingHistoryEdit} label="نوع الحركة" type="select" options={MOVEMENT_TYPES} value={editingHistory.movement_type} onChange={(e) => setEditingHistory({ ...editingHistory, movement_type: e.target.value })} />
+                                <FormField disabled={savingHistoryEdit} label="تاريخ الترقية" type="date" value={editingHistory.promotion_date} onChange={(e) => setEditingHistory({ ...editingHistory, promotion_date: e.target.value })} />
+                                <FormField disabled={savingHistoryEdit} label="تاريخ التسوية" type="date" value={editingHistory.settlement_date} onChange={(e) => setEditingHistory({ ...editingHistory, settlement_date: e.target.value })} />
+                                <FormField disabled={savingHistoryEdit} label="رقم القرار" type="text" value={editingHistory.decision_number} onChange={(e) => setEditingHistory({ ...editingHistory, decision_number: e.target.value })} />
+                                <FormField disabled={savingHistoryEdit} label="تاريخ القرار" type="date" value={editingHistory.decision_date} onChange={(e) => setEditingHistory({ ...editingHistory, decision_date: e.target.value })} />
+                                <FormField disabled={savingHistoryEdit} label="ملاحظات" type="textarea" value={editingHistory.notes} onChange={(e) => setEditingHistory({ ...editingHistory, notes: e.target.value })} />
+                                <div className={styles.formActions}>
+                                    <Button type="submit" variant="primary" size="md" disabled={savingHistoryEdit}>
+                                        {savingHistoryEdit ? 'جاري الحفظ...' : 'حفظ التعديل'}
+                                    </Button>
+                                    <Button type="button" variant="secondary" size="md" disabled={savingHistoryEdit} onClick={() => setEditingHistory(null)}>
+                                        إلغاء
+                                    </Button>
+                                </div>
+                            </form>
+                        </Card>
+                    </div>
+                )}
 
                 <Card title="سجل التدرج الوظيفي بالتواريخ">
                     <div className={styles.historyTableWrapper}>
@@ -577,7 +701,11 @@ export default function GradesPage() {
                                         <tr key={h.history_id}>
                                             <td>{h.history_id}</td>
                                             <td>{formatDateDisplay(h.promotion_date || h.settlement_date || h.decision_date)}</td>
-                                            <td>{h.from_grade || '---'}</td>
+                                            <td>
+                                                {h.history_id === firstGradeHistoryId
+                                                    ? (gradeData.appointed_grade || h.from_grade || '---')
+                                                    : (h.from_grade || '---')}
+                                            </td>
                                             <td>{h.to_grade || '---'}</td>
                                             <td>{h.functional_group || '---'}</td>
                                             <td>{h.movement_type || '---'}</td>
@@ -608,15 +736,26 @@ export default function GradesPage() {
                                                 <td>
                                                     <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                                                         {canEdit && (
-                                                            <Button
-                                                                type="button"
-                                                                variant="danger"
-                                                                size="sm"
-                                                                onClick={() => handleDeleteHistory(h.history_id)}
-                                                                disabled={deletingHistoryId === h.history_id}
-                                                            >
-                                                                {deletingHistoryId === h.history_id ? 'جاري الحذف...' : 'حذف'}
-                                                            </Button>
+                                                            <>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => handleEditHistory(h)}
+                                                                    disabled={savingHistoryEdit}
+                                                                >
+                                                                    تعديل
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="danger"
+                                                                    size="sm"
+                                                                    onClick={() => handleDeleteHistory(h.history_id)}
+                                                                    disabled={deletingHistoryId === h.history_id}
+                                                                >
+                                                                    {deletingHistoryId === h.history_id ? 'جاري الحذف...' : 'حذف'}
+                                                                </Button>
+                                                            </>
                                                         )}
                                                         {canArchive && archiveCategoryCode && !archiveStatusLoading && !archiveStatusError && !archiveDocument && (
                                                             <Button

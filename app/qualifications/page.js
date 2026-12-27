@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -31,6 +31,8 @@ const ARCHIVE_STATUS_COLORS = {
     deleted: '#475569'
 };
 
+const dateValueForInput = (value) => (value ? String(value).slice(0, 10) : '');
+
 export default function QualificationsCoursesPage() {
     const { activeEmployee } = useEmployee();
     const { user, hasRole } = useAuth();
@@ -38,7 +40,7 @@ export default function QualificationsCoursesPage() {
     const canDelete = hasRole(['ADMIN']);
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
     const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
-    const showActions = canDelete || canArchive;
+    const showActions = canEdit || canDelete || canArchive;
 
     const [qualRecords, setQualRecords] = useState([]);
     const [qualLoading, setQualLoading] = useState(false);
@@ -56,6 +58,9 @@ export default function QualificationsCoursesPage() {
     const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [archiveModal, setArchiveModal] = useState(null);
     const [deletingRecordKey, setDeletingRecordKey] = useState(null);
+    const [editingRecord, setEditingRecord] = useState(null);
+    const [editSaving, setEditSaving] = useState(false);
+    const editFormAnchorRef = useRef(null);
     const [courseNewData, setCourseNewData] = useState({
         course_name: '', course_date: '', course_duration: '', course_organization: '', course_result: ''
     });
@@ -141,6 +146,12 @@ export default function QualificationsCoursesPage() {
     }, [loadArchiveDocuments]);
 
     useEffect(() => {
+        if (editingRecord) {
+            editFormAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [editingRecord]);
+
+    useEffect(() => {
         const categories = [
             'qualification_type', 'qualification_specialization', 'qualification_issuer', 'qualification_level',
             'course_name', 'course_organization', 'course_result'
@@ -170,6 +181,66 @@ export default function QualificationsCoursesPage() {
         ['draft', 'pending-review', 'rejected'].includes(document.status)
         && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
     );
+
+    const handleEditRecord = (type, record) => {
+        setEditingRecord(type === 'qualification'
+            ? {
+                type,
+                id: record.qualification_id,
+                data: {
+                    qualification_type: record.qualification_type || '',
+                    qualification_specialization: record.qualification_specialization || '',
+                    qualification_year: record.qualification_year ?? '',
+                    qualification_issuer: record.qualification_issuer || '',
+                    qualification_level: record.qualification_level || ''
+                }
+            }
+            : {
+                type,
+                id: record.course_id,
+                data: {
+                    course_name: record.course_name || '',
+                    course_date: dateValueForInput(record.course_date),
+                    course_duration: record.course_duration || '',
+                    course_organization: record.course_organization || '',
+                    course_result: record.course_result || ''
+                }
+            });
+    };
+
+    const handleSaveEditedRecord = async (e) => {
+        e.preventDefault();
+        if (!canEdit || !editingRecord) return;
+        const isQualification = editingRecord.type === 'qualification';
+        const endpoint = isQualification ? 'qualifications' : 'courses';
+        setEditSaving(true);
+        try {
+            const response = await apiFetch(
+                `${API}/api/details/${activeEmployee.employee_id}/${endpoint}/${editingRecord.id}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(editingRecord.data)
+                }
+            );
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || `فشل تعديل سجل ${isQualification ? 'المؤهل' : 'الدورة'}`);
+                return;
+            }
+            setEditingRecord(null);
+            alert(`تم تعديل سجل ${isQualification ? 'المؤهل' : 'الدورة'} بنجاح`);
+            await Promise.all([
+                isQualification ? fetchQualRecords() : fetchCourseRecords(),
+                loadArchiveDocuments()
+            ]);
+        } catch (error) {
+            console.error(`Update ${endpoint} failed:`, error);
+            alert(`فشل تعديل السجل: ${error.message}`);
+        } finally {
+            setEditSaving(false);
+        }
+    };
 
     const handleAddQual = async (e) => {
         e.preventDefault();
@@ -289,9 +360,39 @@ export default function QualificationsCoursesPage() {
                         <FormField disabled={!canEdit || optionsLoading} label="النتيجة" type="autocomplete" listId="course-results" options={referenceOptions.course_result.map(option => ({ label: option.label || option.value, value: option.value }))} value={courseNewData.course_result} onChange={(e) => setCourseNewData({ ...courseNewData, course_result: e.target.value })} />
                 </form>
             </Card>
+                {editingRecord?.type === 'qualification' && (
+                    <div ref={editFormAnchorRef}>
+                        <Card title={`تعديل سجل المؤهل رقم ${editingRecord.id}`}>
+                            <form onSubmit={handleSaveEditedRecord} className={styles.grid}>
+                                <FormField disabled={editSaving || optionsLoading} label="النوع" type="select" options={referenceOptions.qualification_type.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.qualification_type} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, qualification_type: e.target.value } })} />
+                                <FormField disabled={editSaving || optionsLoading} label="التخصص" type="autocomplete" listId="edit-qualification-specializations" options={referenceOptions.qualification_specialization.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.qualification_specialization} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, qualification_specialization: e.target.value } })} />
+                                <FormField disabled={editSaving} label="السنة" type="number" value={editingRecord.data.qualification_year} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, qualification_year: e.target.value } })} />
+                                <FormField disabled={editSaving || optionsLoading} label="جهة الصدور" type="autocomplete" listId="edit-qualification-issuers" options={referenceOptions.qualification_issuer.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.qualification_issuer} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, qualification_issuer: e.target.value } })} />
+                                <FormField disabled={editSaving || optionsLoading} label="المستوى" type="select" options={referenceOptions.qualification_level.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.qualification_level} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, qualification_level: e.target.value } })} />
+                                <div className={styles.formActions}>
+                                    <Button type="submit" variant="primary" size="md" disabled={editSaving}>
+                                        {editSaving ? 'جاري الحفظ...' : 'حفظ التعديل'}
+                                    </Button>
+                                    <Button type="button" variant="secondary" size="md" disabled={editSaving} onClick={() => setEditingRecord(null)}>
+                                        إلغاء
+                                    </Button>
+                                </div>
+                            </form>
+                        </Card>
+                    </div>
+                )}
                 <Card title="قائمة المؤهلات">
                     {qualLoading ? <p>جاري التحميل...</p> : (
-                        <table className={styles.table}>
+                        <div className={styles.tableWrapper}>
+                        <table className={`${styles.table} ${styles.qualificationTable} ${
+                            canArchive && showActions
+                                ? styles.qualificationFull
+                                : canArchive
+                                    ? styles.qualificationArchiveOnly
+                                    : showActions
+                                        ? styles.qualificationActionsOnly
+                                        : styles.qualificationBasic
+                        }`}>
                             <thead>
                                 <tr>
                                     <th>معرّف السجل</th>
@@ -340,6 +441,17 @@ export default function QualificationsCoursesPage() {
                                             {showActions && (
                                                 <td>
                                                     <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                        {canEdit && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => handleEditRecord('qualification', reg)}
+                                                                disabled={editSaving}
+                                                            >
+                                                                تعديل
+                                                            </Button>
+                                                        )}
                                                         {canDelete && (
                                                             <Button
                                                                 type="button"
@@ -401,11 +513,42 @@ export default function QualificationsCoursesPage() {
                                 )}
                             </tbody>
                         </table>
+                        </div>
                     )}
                 </Card>
+                {editingRecord?.type === 'course' && (
+                    <div ref={editFormAnchorRef}>
+                        <Card title={`تعديل سجل الدورة رقم ${editingRecord.id}`}>
+                            <form onSubmit={handleSaveEditedRecord} className={styles.grid}>
+                                <FormField disabled={editSaving || optionsLoading} label="اسم الدورة" type="autocomplete" listId="edit-course-names" options={referenceOptions.course_name.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.course_name} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, course_name: e.target.value } })} />
+                                <FormField disabled={editSaving} label="التاريخ" type="date" value={editingRecord.data.course_date} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, course_date: e.target.value } })} />
+                                <FormField disabled={editSaving} label="المدة" value={editingRecord.data.course_duration} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, course_duration: e.target.value } })} />
+                                <FormField disabled={editSaving || optionsLoading} label="الجهة المنظمة" type="autocomplete" listId="edit-course-organizations" options={referenceOptions.course_organization.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.course_organization} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, course_organization: e.target.value } })} />
+                                <FormField disabled={editSaving || optionsLoading} label="النتيجة" type="autocomplete" listId="edit-course-results" options={referenceOptions.course_result.map(option => ({ label: option.label || option.value, value: option.value }))} value={editingRecord.data.course_result} onChange={(e) => setEditingRecord({ ...editingRecord, data: { ...editingRecord.data, course_result: e.target.value } })} />
+                                <div className={styles.formActions}>
+                    <Button type="submit" variant="primary" size="md" disabled={editSaving}>
+                        {editSaving ? 'جاري الحفظ...' : 'حفظ التعديل'}
+                    </Button>
+                    <Button type="button" variant="secondary" size="md" disabled={editSaving} onClick={() => setEditingRecord(null)}>
+                        إلغاء
+                    </Button>
+                                </div>
+                            </form>
+                        </Card>
+                    </div>
+                )}
                 <Card title="سجل الدورات">
                     {courseLoading ? <p>جاري التحميل...</p> : (
-                        <table className={styles.table}>
+                        <div className={styles.tableWrapper}>
+                        <table className={`${styles.table} ${styles.courseTable} ${
+                            canArchive && showActions
+                                ? styles.courseFull
+                                : canArchive
+                                    ? styles.courseArchiveOnly
+                                    : showActions
+                                        ? styles.courseActionsOnly
+                                        : styles.courseBasic
+                        }`}>
                             <thead>
                                 <tr>
                                     <th>معرّف السجل</th>
@@ -454,6 +597,17 @@ export default function QualificationsCoursesPage() {
                                             {showActions && (
                                                 <td>
                                                     <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                        {canEdit && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                onClick={() => handleEditRecord('course', reg)}
+                                                                disabled={editSaving}
+                                                            >
+                                                                تعديل
+                                                            </Button>
+                                                        )}
                                                         {canDelete && (
                                                             <Button
                                                                 type="button"
@@ -515,6 +669,7 @@ export default function QualificationsCoursesPage() {
                                 )}
                             </tbody>
                         </table>
+                        </div>
                     )}
                 </Card>
             </div>

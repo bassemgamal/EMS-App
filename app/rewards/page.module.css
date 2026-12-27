@@ -46,26 +46,168 @@
 }
 
 .tableWrapper {
+    width: 100%;
     margin-top: 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
 }
 
 .table {
     width: 100%;
-    border-collapse: collapse;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .table th,
 .table td {
-    padding: 0.875rem 1rem;
-    text-align: right;
+    padding: 0.8rem 0.65rem;
+    text-align: center;
+    vertical-align: middle;
     border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
 }
 
 .table th {
-    color: var(--text-muted);
-    font-weight: 600;
-    background: var(--bg-card);
+    color: var(--text-main);
+    font-weight: 700;
+    white-space: nowrap;
+    background: var(--bg-main);
 }
+
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.table tbody tr:hover {
+    background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+}
+
+.table td:nth-child(4),
+.table td:nth-child(6) {
+    text-align: right;
+}
+
+.table td:nth-child(6):not(:last-child) {
+    white-space: nowrap;
+}
+
+.rewardTable {
+    min-width: 900px;
+}
+
+.penaltyTable {
+    min-width: 1120px;
+}
+
+.rewardFull th:nth-child(1),
+.rewardFull td:nth-child(1) { width: 9%; }
+.rewardFull th:nth-child(2),
+.rewardFull td:nth-child(2) { width: 17%; }
+.rewardFull th:nth-child(3),
+.rewardFull td:nth-child(3) { width: 15%; }
+.rewardFull th:nth-child(4),
+.rewardFull td:nth-child(4) { width: 20%; }
+.rewardFull th:nth-child(5),
+.rewardFull td:nth-child(5) { width: 18%; }
+.rewardFull th:nth-child(6),
+.rewardFull td:nth-child(6) { width: 21%; }
+
+.rewardArchiveOnly th:nth-child(1),
+.rewardArchiveOnly td:nth-child(1) { width: 11%; }
+.rewardArchiveOnly th:nth-child(2),
+.rewardArchiveOnly td:nth-child(2) { width: 20%; }
+.rewardArchiveOnly th:nth-child(3),
+.rewardArchiveOnly td:nth-child(3) { width: 16%; }
+.rewardArchiveOnly th:nth-child(4),
+.rewardArchiveOnly td:nth-child(4) { width: 25%; }
+.rewardArchiveOnly th:nth-child(5),
+.rewardArchiveOnly td:nth-child(5) { width: 28%; }
+
+.rewardActionsOnly th:nth-child(1),
+.rewardActionsOnly td:nth-child(1) { width: 11%; }
+.rewardActionsOnly th:nth-child(2),
+.rewardActionsOnly td:nth-child(2) { width: 20%; }
+.rewardActionsOnly th:nth-child(3),
+.rewardActionsOnly td:nth-child(3) { width: 16%; }
+.rewardActionsOnly th:nth-child(4),
+.rewardActionsOnly td:nth-child(4) { width: 25%; }
+.rewardActionsOnly th:nth-child(5),
+.rewardActionsOnly td:nth-child(5) { width: 28%; }
+
+.rewardBasic th:nth-child(1),
+.rewardBasic td:nth-child(1) { width: 12%; }
+.rewardBasic th:nth-child(2),
+.rewardBasic td:nth-child(2) { width: 25%; }
+.rewardBasic th:nth-child(3),
+.rewardBasic td:nth-child(3) { width: 20%; }
+.rewardBasic th:nth-child(4),
+.rewardBasic td:nth-child(4) { width: 43%; }
+
+.penaltyFull th:nth-child(1),
+.penaltyFull td:nth-child(1) { width: 6%; }
+.penaltyFull th:nth-child(2),
+.penaltyFull td:nth-child(2) { width: 10%; }
+.penaltyFull th:nth-child(3),
+.penaltyFull td:nth-child(3) { width: 13%; }
+.penaltyFull th:nth-child(4),
+.penaltyFull td:nth-child(4) { width: 12%; }
+.penaltyFull th:nth-child(5),
+.penaltyFull td:nth-child(5) { width: 15%; }
+.penaltyFull th:nth-child(6),
+.penaltyFull td:nth-child(6) { width: 11%; }
+.penaltyFull th:nth-child(7),
+.penaltyFull td:nth-child(7) { width: 13%; }
+.penaltyFull th:nth-child(8),
+.penaltyFull td:nth-child(8) { width: 20%; }
+
+.penaltyArchiveOnly th:nth-child(1),
+.penaltyArchiveOnly td:nth-child(1) { width: 8%; }
+.penaltyArchiveOnly th:nth-child(2),
+.penaltyArchiveOnly td:nth-child(2) { width: 12%; }
+.penaltyArchiveOnly th:nth-child(3),
+.penaltyArchiveOnly td:nth-child(3) { width: 15%; }
+.penaltyArchiveOnly th:nth-child(4),
+.penaltyArchiveOnly td:nth-child(4) { width: 14%; }
+.penaltyArchiveOnly th:nth-child(5),
+.penaltyArchiveOnly td:nth-child(5) { width: 20%; }
+.penaltyArchiveOnly th:nth-child(6),
+.penaltyArchiveOnly td:nth-child(6) { width: 12%; }
+.penaltyArchiveOnly th:nth-child(7),
+.penaltyArchiveOnly td:nth-child(7) { width: 19%; }
+
+.penaltyActionsOnly th:nth-child(1),
+.penaltyActionsOnly td:nth-child(1) { width: 7%; }
+.penaltyActionsOnly th:nth-child(2),
+.penaltyActionsOnly td:nth-child(2) { width: 12%; }
+.penaltyActionsOnly th:nth-child(3),
+.penaltyActionsOnly td:nth-child(3) { width: 15%; }
+.penaltyActionsOnly th:nth-child(4),
+.penaltyActionsOnly td:nth-child(4) { width: 14%; }
+.penaltyActionsOnly th:nth-child(5),
+.penaltyActionsOnly td:nth-child(5) { width: 18%; }
+.penaltyActionsOnly th:nth-child(6),
+.penaltyActionsOnly td:nth-child(6) { width: 12%; }
+.penaltyActionsOnly th:nth-child(7),
+.penaltyActionsOnly td:nth-child(7) { width: 22%; }
+
+.penaltyBasic th:nth-child(1),
+.penaltyBasic td:nth-child(1) { width: 9%; }
+.penaltyBasic th:nth-child(2),
+.penaltyBasic td:nth-child(2) { width: 14%; }
+.penaltyBasic th:nth-child(3),
+.penaltyBasic td:nth-child(3) { width: 17%; }
+.penaltyBasic th:nth-child(4),
+.penaltyBasic td:nth-child(4) { width: 17%; }
+.penaltyBasic th:nth-child(5),
+.penaltyBasic td:nth-child(5) { width: 25%; }
+.penaltyBasic th:nth-child(6),
+.penaltyBasic td:nth-child(6) { width: 18%; }
 
 .delBtn {
     color: var(--danger);

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -39,6 +39,7 @@ export default function RewardsPage() {
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
     const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
     const showActions = canDelete || canArchive;
+    const showPenaltyActions = canEdit || canDelete || canArchive;
     const [rewardRecords, setRewardRecords] = useState([]);
     const [penaltyRecords, setPenaltyRecords] = useState([]);
     const [rewardTypes, setRewardTypes] = useState([]);
@@ -51,6 +52,9 @@ export default function RewardsPage() {
     const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [archiveModal, setArchiveModal] = useState(null);
     const [deletingRecordKey, setDeletingRecordKey] = useState(null);
+    const [editingPenalty, setEditingPenalty] = useState(null);
+    const [savingPenaltyEdit, setSavingPenaltyEdit] = useState(false);
+    const penaltyEditAnchorRef = useRef(null);
     const [rewardForm, setRewardForm] = useState(emptyRewardForm);
     const [penaltyForm, setPenaltyForm] = useState(emptyPenaltyForm);
 
@@ -165,6 +169,12 @@ export default function RewardsPage() {
         loadArchiveDocuments();
     }, [loadArchiveDocuments]);
 
+    useEffect(() => {
+        if (editingPenalty) {
+            penaltyEditAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [editingPenalty]);
+
     useEffect(() => { fetchRewardTypes(); }, []);
 
     const getArchiveDocument = (sourceModule, recordId, categoryCode) => archiveDocuments.find((document) => (
@@ -269,6 +279,56 @@ export default function RewardsPage() {
         }
     };
 
+    const handleEditPenalty = (record) => {
+        setEditingPenalty({
+            id: record.penalty_id,
+            data: {
+                penalty_number: record.penalty_number || '',
+                penalty_type: record.penalty_type || '',
+                penalty: record.penalty || '',
+                reason: record.reason || '',
+                penalty_date: record.penalty_date ? String(record.penalty_date).slice(0, 10) : ''
+            }
+        });
+    };
+
+    const handleSavePenaltyEdit = async (e) => {
+        e.preventDefault();
+        if (!canEdit || !editingPenalty) return;
+        const { penalty_number, penalty_type, penalty, reason, penalty_date } = editingPenalty.data;
+        if (!penalty) { alert('خطأ: الجزاء الموقع مطلوب'); return; }
+        if (!penalty_number) { alert('خطأ: رقم الجزاء مطلوب'); return; }
+        if (!penalty_type) { alert('خطأ: نوع الجزاء مطلوب'); return; }
+        if (!reason) { alert('خطأ: سبب الجزاء مطلوب'); return; }
+        if (!penalty_date) { alert('خطأ: تاريخ الصادر مطلوب'); return; }
+        if (isFutureDate(penalty_date)) { alert('خطأ: التاريخ لا يمكن أن يكون في المستقبل'); return; }
+
+        setSavingPenaltyEdit(true);
+        try {
+            const response = await apiFetch(
+                `${REWARDS_API}/${activeEmployee.employee_id}/penalties/${editingPenalty.id}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(editingPenalty.data)
+                }
+            );
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل تعديل سجل الجزاء');
+                return;
+            }
+            setEditingPenalty(null);
+            alert('تم تعديل سجل الجزاء بنجاح');
+            await Promise.all([fetchPenalties(), loadArchiveDocuments()]);
+        } catch (error) {
+            console.error('Update penalty failed:', error);
+            alert(`فشل تعديل سجل الجزاء: ${error.message}`);
+        } finally {
+            setSavingPenaltyEdit(false);
+        }
+    };
+
     if (!activeEmployee) return <div className={styles.container}><p>برجاء اختيار موظف أولاً.</p></div>;
 
     return (
@@ -312,7 +372,16 @@ export default function RewardsPage() {
                 </form>
 
                 {loading ? <p>جاري التحميل...</p> : (
-                    <table className={styles.table}>
+                    <div className={styles.tableWrapper}>
+                    <table className={`${styles.table} ${styles.rewardTable} ${
+                        canArchive && showActions
+                            ? styles.rewardFull
+                            : canArchive
+                                ? styles.rewardArchiveOnly
+                                : showActions
+                                    ? styles.rewardActionsOnly
+                                    : styles.rewardBasic
+                    }`}>
                         <thead>
                             <tr>
                                 <th>معرّف السجل</th>
@@ -420,8 +489,84 @@ export default function RewardsPage() {
                             )}
                         </tbody>
                     </table>
+                    </div>
                 )}
             </Card>
+
+            {editingPenalty && (
+                <div ref={penaltyEditAnchorRef}>
+                    <Card title={`تعديل سجل الجزاء رقم ${editingPenalty.id}`}>
+                        <form onSubmit={handleSavePenaltyEdit} className={styles.formGrid}>
+                            <FormField
+                                disabled={savingPenaltyEdit}
+                                label="الجزاء الموقع"
+                                type="text"
+                                value={editingPenalty.data.penalty}
+                                onChange={(e) => setEditingPenalty({
+                                    ...editingPenalty,
+                                    data: { ...editingPenalty.data, penalty: e.target.value }
+                                })}
+                                required
+                            />
+                            <FormField
+                                disabled={savingPenaltyEdit}
+                                label="رقم الجزاء"
+                                type="text"
+                                value={editingPenalty.data.penalty_number}
+                                onChange={(e) => setEditingPenalty({
+                                    ...editingPenalty,
+                                    data: { ...editingPenalty.data, penalty_number: e.target.value }
+                                })}
+                                required
+                            />
+                            <FormField
+                                disabled={savingPenaltyEdit}
+                                label="نوع الجزاء"
+                                type="select"
+                                options={penaltyTypes.some((type) => type.value === editingPenalty.data.penalty_type)
+                                    ? penaltyTypes
+                                    : [{ value: editingPenalty.data.penalty_type, label: editingPenalty.data.penalty_type }, ...penaltyTypes]}
+                                value={editingPenalty.data.penalty_type}
+                                onChange={(e) => setEditingPenalty({
+                                    ...editingPenalty,
+                                    data: { ...editingPenalty.data, penalty_type: e.target.value }
+                                })}
+                                required
+                            />
+                            <FormField
+                                disabled={savingPenaltyEdit}
+                                label="سبب الجزاء"
+                                type="textarea"
+                                value={editingPenalty.data.reason}
+                                onChange={(e) => setEditingPenalty({
+                                    ...editingPenalty,
+                                    data: { ...editingPenalty.data, reason: e.target.value }
+                                })}
+                                required
+                            />
+                            <FormField
+                                disabled={savingPenaltyEdit}
+                                label="تاريخ الصادر"
+                                type="date"
+                                value={editingPenalty.data.penalty_date}
+                                onChange={(e) => setEditingPenalty({
+                                    ...editingPenalty,
+                                    data: { ...editingPenalty.data, penalty_date: e.target.value }
+                                })}
+                                required
+                            />
+                            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                <Button type="submit" variant="primary" size="md" disabled={savingPenaltyEdit}>
+                                    {savingPenaltyEdit ? 'جاري الحفظ...' : 'حفظ التعديل'}
+                                </Button>
+                                <Button type="button" variant="secondary" size="md" disabled={savingPenaltyEdit} onClick={() => setEditingPenalty(null)}>
+                                    إلغاء
+                                </Button>
+                            </div>
+                        </form>
+                    </Card>
+                </div>
+            )}
 
             <Card title="الجزاءات">
                 <form onSubmit={handleAddPenalty} className={styles.formGrid}>
@@ -469,7 +614,16 @@ export default function RewardsPage() {
                 </form>
 
                 {loading ? <p>جاري التحميل...</p> : (
-                    <table className={styles.table}>
+                    <div className={styles.tableWrapper}>
+                    <table className={`${styles.table} ${styles.penaltyTable} ${
+                        canArchive && showPenaltyActions
+                            ? styles.penaltyFull
+                            : canArchive
+                                ? styles.penaltyArchiveOnly
+                                : showPenaltyActions
+                                    ? styles.penaltyActionsOnly
+                                    : styles.penaltyBasic
+                    }`}>
                         <thead>
                             <tr>
                                 <th>معرّف السجل</th>
@@ -479,7 +633,7 @@ export default function RewardsPage() {
                                 <th>السبب</th>
                                 <th>التاريخ</th>
                                 {canArchive && <th>حالة الأرشفة</th>}
-                                {showActions && <th>الإجراءات</th>}
+                                {showPenaltyActions && <th>الإجراءات</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -517,9 +671,20 @@ export default function RewardsPage() {
                                                 )}
                                             </td>
                                         )}
-                                        {showActions && (
+                                        {showPenaltyActions && (
                                             <td>
                                                 <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                    {canEdit && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={() => handleEditPenalty(rec)}
+                                                            disabled={savingPenaltyEdit}
+                                                        >
+                                                            تعديل
+                                                        </Button>
+                                                    )}
                                                     {canDelete && (
                                                         <Button
                                                             type="button"
@@ -577,10 +742,11 @@ export default function RewardsPage() {
                                     </tr>
                                 );
                             }) : (
-                                <tr><td colSpan={6 + Number(canArchive) + Number(showActions)} className={styles.noData}>لا يوجد سجلات</td></tr>
+                                <tr><td colSpan={6 + Number(canArchive) + Number(showPenaltyActions)} className={styles.noData}>لا يوجد سجلات</td></tr>
                             )}
                         </tbody>
                     </table>
+                    </div>
                 )}
             </Card>
 

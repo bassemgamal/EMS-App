@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -39,7 +39,7 @@ export default function PerformancePage() {
     const canDelete = hasRole(['ADMIN']);
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
     const canManageArchive = hasRole(['MANAGER', 'ADMIN']);
-    const showActions = canDelete || canArchive;
+    const showActions = canEdit || canDelete || canArchive;
     const [records, setRecords] = useState([]);
     const [penaltySummary, setPenaltySummary] = useState([]);
     const [evaluators, setEvaluators] = useState([]);
@@ -50,6 +50,9 @@ export default function PerformancePage() {
     const [archiveStatusError, setArchiveStatusError] = useState(null);
     const [archiveModal, setArchiveModal] = useState(null);
     const [deletingPerformanceId, setDeletingPerformanceId] = useState(null);
+    const [editingPerformance, setEditingPerformance] = useState(null);
+    const [editSaving, setEditSaving] = useState(false);
+    const editFormAnchorRef = useRef(null);
     const [showYearlyDetails, setShowYearlyDetails] = useState(false);
     const [newData, setNewData] = useState({
         evaluation_year: currentYear,
@@ -185,6 +188,12 @@ export default function PerformancePage() {
         loadArchiveDocuments();
     }, [loadArchiveDocuments]);
 
+    useEffect(() => {
+        if (editingPerformance) {
+            editFormAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [editingPerformance]);
+
     const getArchiveDocument = (recordId) => archiveDocuments.find((document) => (
         document.source_module === 'performance'
         && String(document.source_record_id) === String(recordId)
@@ -195,6 +204,48 @@ export default function PerformancePage() {
         ['draft', 'pending-review', 'rejected'].includes(document.status)
         && (canManageArchive || String(document.created_by) === String(user?.id ?? user?.employee_id))
     );
+
+    const handleEdit = (record) => {
+        setEditingPerformance({
+            id: record.performance_id,
+            data: {
+                evaluation_year: String(record.evaluation_year ?? currentYear),
+                evaluation_half: record.evaluation_half || '',
+                score: String(record.score ?? ''),
+                notes: record.notes || '',
+                evaluator: record.evaluator || ''
+            }
+        });
+    };
+
+    const handleSaveEdit = async (e) => {
+        e.preventDefault();
+        if (!canEdit || !editingPerformance) return;
+        setEditSaving(true);
+        try {
+            const response = await apiFetch(
+                `http://localhost:5001/api/details/${activeEmployee.employee_id}/performance/${editingPerformance.id}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(editingPerformance.data)
+                }
+            );
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert(result.message || 'فشل تعديل سجل الأداء');
+                return;
+            }
+            setEditingPerformance(null);
+            alert('تم تعديل سجل الأداء بنجاح');
+            await Promise.all([fetchRecords(), loadArchiveDocuments()]);
+        } catch (error) {
+            console.error('Update performance failed:', error);
+            alert(`فشل تعديل سجل الأداء: ${error.message}`);
+        } finally {
+            setEditSaving(false);
+        }
+    };
 
     const handleAdd = async (e) => {
         e.preventDefault();
@@ -309,7 +360,8 @@ export default function PerformancePage() {
                             </div>
                         </div>
                         {filteredPenalties.length > 0 ? (
-                            <table className={styles.table}>
+                            <div className={styles.tableWrapper}>
+                            <table className={`${styles.table} ${styles.penaltyTable}`}>
                                 <thead>
                                     <tr>
                                         <th>التاريخ</th>
@@ -331,6 +383,7 @@ export default function PerformancePage() {
                                     ))}
                                 </tbody>
                             </table>
+                            </div>
                         ) : (
                             <p className={styles.noData}>لا توجد جزاءات مسجلة في الفترة المحددة</p>
                         )}
@@ -345,7 +398,7 @@ export default function PerformancePage() {
         <p className={styles.readonlyNote}>وضع العرض فقط</p>
     )
 }>
-    <form id="performance-form" onSubmit={handleAdd}>
+    <form id="performance-form" onSubmit={handleAdd} className={styles.formGrid}>
                             <FormField
                                 disabled={!canEdit}
                                 label="السنة"
@@ -374,13 +427,15 @@ export default function PerformancePage() {
                                 max="100"
                                 required
                             />
-                            <FormField
-                                disabled={!canEdit}
-                                label="ملاحظات"
-                                type="textarea"
-                                value={newData.notes}
-                                onChange={(e) => setNewData({ ...newData, notes: e.target.value })}
-                            />
+                            <div className={styles.formFullWidth}>
+                                <FormField
+                                    disabled={!canEdit}
+                                    label="ملاحظات"
+                                    type="textarea"
+                                    value={newData.notes}
+                                    onChange={(e) => setNewData({ ...newData, notes: e.target.value })}
+                                />
+                            </div>
                             <FormField
                                 disabled={!canEdit}
                                 label="مسئول اعتماد التقييم"
@@ -396,9 +451,95 @@ export default function PerformancePage() {
         </div>
 
                 <div className={styles.listCol}>
+                    {editingPerformance && (
+                        <div ref={editFormAnchorRef}>
+                            <Card title={`تعديل سجل الأداء رقم ${editingPerformance.id}`}>
+                                <form onSubmit={handleSaveEdit} className={styles.formGrid}>
+                                    <FormField
+                                        disabled={editSaving}
+                                        label="السنة"
+                                        type="select"
+                                        value={editingPerformance.data.evaluation_year}
+                                        onChange={(e) => setEditingPerformance({
+                                            ...editingPerformance,
+                                            data: { ...editingPerformance.data, evaluation_year: e.target.value }
+                                        })}
+                                        options={evaluationYears}
+                                        required
+                                    />
+                                    <FormField
+                                        disabled={editSaving}
+                                        label="نصف السنة"
+                                        type="select"
+                                        value={editingPerformance.data.evaluation_half}
+                                        onChange={(e) => setEditingPerformance({
+                                            ...editingPerformance,
+                                            data: { ...editingPerformance.data, evaluation_half: e.target.value }
+                                        })}
+                                        options={['النصف الأول', 'النصف الثاني']}
+                                        required
+                                    />
+                                    <FormField
+                                        disabled={editSaving}
+                                        label="الدرجة (0-100)"
+                                        type="number"
+                                        value={editingPerformance.data.score}
+                                        onChange={(e) => setEditingPerformance({
+                                            ...editingPerformance,
+                                            data: { ...editingPerformance.data, score: e.target.value }
+                                        })}
+                                        min="0"
+                                        max="100"
+                                        required
+                                    />
+                                    <div className={styles.formFullWidth}>
+                                        <FormField
+                                            disabled={editSaving}
+                                            label="ملاحظات"
+                                            type="textarea"
+                                            value={editingPerformance.data.notes}
+                                            onChange={(e) => setEditingPerformance({
+                                                ...editingPerformance,
+                                                data: { ...editingPerformance.data, notes: e.target.value }
+                                            })}
+                                        />
+                                    </div>
+                                    <FormField
+                                        disabled={editSaving}
+                                        label="مسئول اعتماد التقييم"
+                                        type="select"
+                                        value={editingPerformance.data.evaluator}
+                                        onChange={(e) => setEditingPerformance({
+                                            ...editingPerformance,
+                                            data: { ...editingPerformance.data, evaluator: e.target.value }
+                                        })}
+                                        options={evaluators}
+                                        required
+                                    />
+                                    <div className={styles.formActions}>
+                                        <Button type="submit" variant="primary" size="md" disabled={editSaving}>
+                                            {editSaving ? 'جاري الحفظ...' : 'حفظ التعديل'}
+                                        </Button>
+                                        <Button type="button" variant="secondary" size="md" disabled={editSaving} onClick={() => setEditingPerformance(null)}>
+                                            إلغاء
+                                        </Button>
+                                    </div>
+                                </form>
+                            </Card>
+                        </div>
+                    )}
                     <Card title="سجل الأداء">
                         {loading ? <p>جاري التحميل...</p> : (
-                            <table className={styles.table}>
+                            <div className={styles.tableWrapper}>
+                            <table className={`${styles.table} ${styles.performanceTable} ${
+                                canArchive && showActions
+                                    ? styles.performanceFull
+                                    : canArchive
+                                        ? styles.performanceArchiveOnly
+                                        : showActions
+                                            ? styles.performanceActionsOnly
+                                            : styles.performanceBasic
+                            }`}>
                                 <thead>
                                     <tr>
                                         <th>معرّف السجل</th>
@@ -453,6 +594,17 @@ export default function PerformancePage() {
                                                 {showActions && (
                                                     <td>
                                                         <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                            {canEdit && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => handleEdit(reg)}
+                                                                    disabled={editSaving}
+                                                                >
+                                                                    تعديل
+                                                                </Button>
+                                                            )}
                                                             {canDelete && (
                                                                 <Button
                                                                     type="button"
@@ -514,6 +666,7 @@ export default function PerformancePage() {
                                     )}
                                 </tbody>
                             </table>
+                            </div>
                         )}
                     </Card>
                 </div>

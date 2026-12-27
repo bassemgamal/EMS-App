@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -172,6 +172,7 @@ export default function LeavesPage() {
     const [deletingLeaveId, setDeletingLeaveId] = useState(null);
     const [editPenaltyId, setEditPenaltyId] = useState(null);
     const [editPenaltyData, setEditPenaltyData] = useState({ penalty_number: '', penalty_custom: '' });
+    const editLeavePanelRef = useRef(null);
     const [leaveTypes, setLeaveTypes] = useState([]);
     const [newData, setNewData] = useState({ leave_type: '', start_date: '', end_date: '', duration: '', notes: '', penalty_number: '', penalty_custom: '' });
     const [policy, setPolicy] = useState(null);
@@ -194,6 +195,12 @@ export default function LeavesPage() {
     const [policyEditMode, setPolicyEditMode] = useState(false);
     const [balanceEditMode, setBalanceEditMode] = useState(false);
     const [settingsError, setSettingsError] = useState('');
+
+    useEffect(() => {
+        if (editPenaltyId !== null) {
+            editLeavePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [editPenaltyId]);
 
     const regularBalance = leaveSummary?.regularBalance ?? 0;
     const emergencyBalance = leaveSummary?.emergencyBalance ?? 0;
@@ -768,7 +775,7 @@ export default function LeavesPage() {
                             </div>
                         </form>
                         <div className={styles.tableWrap}>
-                            <table className={styles.table}>
+                            <table className={`${styles.table} ${canArchive ? styles.tableWithArchive : styles.tableWithoutArchive}`}>
                                 <thead>
                                     <tr>
                                         <th>معرّف السجل</th>
@@ -826,6 +833,7 @@ export default function LeavesPage() {
                                                     </td>
                                                 )}
                                                 <td className={styles.actionsTd}>
+                                                    <div className={styles.actionsWrap}>
                                                     {canEdit && (
                                                         <Button onClick={() => handleEditPenalty(reg.leave_id)} variant="success" size="sm">تعديل</Button>
                                                     )}
@@ -879,6 +887,7 @@ export default function LeavesPage() {
                                                             طباعة
                                                         </Button>
                                                     )}
+                                                    </div>
                                                 </td>
                                             </tr>
                                         );
@@ -889,7 +898,7 @@ export default function LeavesPage() {
                             </table>
                         </div>
                         {editPenaltyId && (
-                            <div className={styles.editPanel}>
+                            <div ref={editLeavePanelRef} className={styles.editPanel}>
                                 <h3 className={styles.subTitle}>تعديل سجل إجازة/ غياب</h3>
                                 <form className={styles.editForm} onSubmit={(e) => e.preventDefault()}>
                                     <div className={styles.fieldWrap}>

@@ -1,12 +1,25 @@
 .container {
+    max-width: 1100px;
     width: 100%;
     margin: 0 auto;
+    padding: 1rem;
 }
 
 .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+    gap: 1.5rem;
+}
+
+.formGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.25rem;
+}
+
+.formFullWidth,
+.formActions {
+    grid-column: 1 / -1;
 }
 
 .saveBtn {
@@ -18,17 +31,140 @@
     font-weight: 600;
 }
 
+.formActions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.tableWrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
 .table {
     width: 100%;
-    border-collapse: collapse;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .table th,
 .table td {
-    padding: 1rem;
-    text-align: left;
+    padding: 0.8rem 0.65rem;
+    text-align: center;
+    vertical-align: middle;
     border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
 }
+
+.table th {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.table tbody tr:hover {
+    background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+}
+
+.table td:nth-child(1),
+.table td:nth-child(2),
+.table td:nth-child(3),
+.table td:nth-child(4) {
+    white-space: nowrap;
+}
+
+.penaltyTable {
+    min-width: 800px;
+}
+
+.penaltyTable th:nth-child(1),
+.penaltyTable td:nth-child(1) { width: 15%; }
+.penaltyTable th:nth-child(2),
+.penaltyTable td:nth-child(2) { width: 20%; }
+.penaltyTable th:nth-child(3),
+.penaltyTable td:nth-child(3) { width: 18%; }
+.penaltyTable th:nth-child(4),
+.penaltyTable td:nth-child(4) { width: 30%; }
+.penaltyTable th:nth-child(5),
+.penaltyTable td:nth-child(5) { width: 17%; }
+
+.performanceTable {
+    min-width: 1040px;
+}
+
+.performanceFull th:nth-child(1),
+.performanceFull td:nth-child(1) { width: 6%; }
+.performanceFull th:nth-child(2),
+.performanceFull td:nth-child(2) { width: 7%; }
+.performanceFull th:nth-child(3),
+.performanceFull td:nth-child(3) { width: 10%; }
+.performanceFull th:nth-child(4),
+.performanceFull td:nth-child(4) { width: 8%; }
+.performanceFull th:nth-child(5),
+.performanceFull td:nth-child(5) { width: 19%; }
+.performanceFull th:nth-child(6),
+.performanceFull td:nth-child(6) { width: 14%; }
+.performanceFull th:nth-child(7),
+.performanceFull td:nth-child(7) { width: 15%; }
+.performanceFull th:nth-child(8),
+.performanceFull td:nth-child(8) { width: 21%; }
+
+.performanceArchiveOnly th:nth-child(1),
+.performanceArchiveOnly td:nth-child(1) { width: 8%; }
+.performanceArchiveOnly th:nth-child(2),
+.performanceArchiveOnly td:nth-child(2) { width: 9%; }
+.performanceArchiveOnly th:nth-child(3),
+.performanceArchiveOnly td:nth-child(3) { width: 13%; }
+.performanceArchiveOnly th:nth-child(4),
+.performanceArchiveOnly td:nth-child(4) { width: 9%; }
+.performanceArchiveOnly th:nth-child(5),
+.performanceArchiveOnly td:nth-child(5) { width: 25%; }
+.performanceArchiveOnly th:nth-child(6),
+.performanceArchiveOnly td:nth-child(6) { width: 18%; }
+.performanceArchiveOnly th:nth-child(7),
+.performanceArchiveOnly td:nth-child(7) { width: 18%; }
+
+.performanceActionsOnly th:nth-child(1),
+.performanceActionsOnly td:nth-child(1) { width: 7%; }
+.performanceActionsOnly th:nth-child(2),
+.performanceActionsOnly td:nth-child(2) { width: 8%; }
+.performanceActionsOnly th:nth-child(3),
+.performanceActionsOnly td:nth-child(3) { width: 12%; }
+.performanceActionsOnly th:nth-child(4),
+.performanceActionsOnly td:nth-child(4) { width: 9%; }
+.performanceActionsOnly th:nth-child(5),
+.performanceActionsOnly td:nth-child(5) { width: 25%; }
+.performanceActionsOnly th:nth-child(6),
+.performanceActionsOnly td:nth-child(6) { width: 18%; }
+.performanceActionsOnly th:nth-child(7),
+.performanceActionsOnly td:nth-child(7) { width: 21%; }
+
+.performanceBasic th:nth-child(1),
+.performanceBasic td:nth-child(1) { width: 10%; }
+.performanceBasic th:nth-child(2),
+.performanceBasic td:nth-child(2) { width: 10%; }
+.performanceBasic th:nth-child(3),
+.performanceBasic td:nth-child(3) { width: 15%; }
+.performanceBasic th:nth-child(4),
+.performanceBasic td:nth-child(4) { width: 10%; }
+.performanceBasic th:nth-child(5),
+.performanceBasic td:nth-child(5) { width: 30%; }
+.performanceBasic th:nth-child(6),
+.performanceBasic td:nth-child(6) { width: 25%; }
 
 .scoreBadge {
     display: inline-block;
@@ -126,10 +262,9 @@
 .notesTd {
     font-size: 0.875rem;
     color: var(--text-muted);
-    max-width: 300px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .delBtn {
@@ -152,4 +287,15 @@
     font-size: 0.75rem;
     cursor: pointer;
     white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .formGrid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .formFullWidth,
+    .formActions {
+        grid-column: auto;
+    }
 }

@@ -30,19 +30,113 @@
 .tableResponsive {
     width: 100%;
     overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
 }
 
 .table {
     width: 100%;
-    border-collapse: collapse;
+    min-width: 1040px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .table th,
 .table td {
-    padding: 1rem;
-    text-align: left;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    padding: 0.8rem 0.65rem;
+    text-align: center;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
 }
+
+.table th {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.table tbody tr:hover {
+    background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+}
+
+.table td:nth-child(4) {
+    white-space: nowrap;
+}
+
+.table td:nth-child(6) {
+    text-align: right;
+}
+
+.tableFull th:nth-child(1),
+.tableFull td:nth-child(1) { width: 8%; }
+.tableFull th:nth-child(2),
+.tableFull td:nth-child(2) { width: 8%; }
+.tableFull th:nth-child(3),
+.tableFull td:nth-child(3) { width: 11%; }
+.tableFull th:nth-child(4),
+.tableFull td:nth-child(4) { width: 13%; }
+.tableFull th:nth-child(5),
+.tableFull td:nth-child(5) { width: 10%; }
+.tableFull th:nth-child(6),
+.tableFull td:nth-child(6) { width: 16%; }
+.tableFull th:nth-child(7),
+.tableFull td:nth-child(7) { width: 14%; }
+.tableFull th:nth-child(8),
+.tableFull td:nth-child(8) { width: 20%; }
+
+.tableArchiveOnly th:nth-child(1),
+.tableArchiveOnly td:nth-child(1) { width: 9%; }
+.tableArchiveOnly th:nth-child(2),
+.tableArchiveOnly td:nth-child(2) { width: 9%; }
+.tableArchiveOnly th:nth-child(3),
+.tableArchiveOnly td:nth-child(3) { width: 12%; }
+.tableArchiveOnly th:nth-child(4),
+.tableArchiveOnly td:nth-child(4) { width: 14%; }
+.tableArchiveOnly th:nth-child(5),
+.tableArchiveOnly td:nth-child(5) { width: 12%; }
+.tableArchiveOnly th:nth-child(6),
+.tableArchiveOnly td:nth-child(6) { width: 22%; }
+.tableArchiveOnly th:nth-child(7),
+.tableArchiveOnly td:nth-child(7) { width: 22%; }
+
+.tableActionsOnly th:nth-child(1),
+.tableActionsOnly td:nth-child(1) { width: 8%; }
+.tableActionsOnly th:nth-child(2),
+.tableActionsOnly td:nth-child(2) { width: 9%; }
+.tableActionsOnly th:nth-child(3),
+.tableActionsOnly td:nth-child(3) { width: 12%; }
+.tableActionsOnly th:nth-child(4),
+.tableActionsOnly td:nth-child(4) { width: 14%; }
+.tableActionsOnly th:nth-child(5),
+.tableActionsOnly td:nth-child(5) { width: 12%; }
+.tableActionsOnly th:nth-child(6),
+.tableActionsOnly td:nth-child(6) { width: 23%; }
+.tableActionsOnly th:nth-child(7),
+.tableActionsOnly td:nth-child(7) { width: 22%; }
+
+.tableBasic th:nth-child(1),
+.tableBasic td:nth-child(1) { width: 10%; }
+.tableBasic th:nth-child(2),
+.tableBasic td:nth-child(2) { width: 10%; }
+.tableBasic th:nth-child(3),
+.tableBasic td:nth-child(3) { width: 14%; }
+.tableBasic th:nth-child(4),
+.tableBasic td:nth-child(4) { width: 16%; }
+.tableBasic th:nth-child(5),
+.tableBasic td:nth-child(5) { width: 14%; }
+.tableBasic th:nth-child(6),
+.tableBasic td:nth-child(6) { width: 36%; }
 
 .delBtn {
     color: #ef4444;

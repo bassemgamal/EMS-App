@@ -8,7 +8,6 @@ import Button from '@/components/Button';
 import ReportTemplateSelector from '@/components/ReportTemplateSelector';
 import ReportSectionToggle from '@/components/ReportSectionToggle';
 import EmployeeFilter from '@/components/EmployeeFilter';
-import ExcelExportButton from '@/components/ExcelExportButton';
 import styles from './page.module.css';
 
 const TEMPLATE_STORAGE_KEY = 'report_templates';
@@ -102,15 +101,14 @@ export default function ReportsPage() {
     const [individualLoading, setIndividualLoading] = useState(false);
     const [individualError, setIndividualError] = useState(null);
 
-    // Collective report state
-    const [summary, setSummary] = useState(null);
-    const [employees, setEmployees] = useState([]);
-    const [collectiveLoading, setCollectiveLoading] = useState(false);
+    // Collective / functional status report state
+    const [functionalStatusReport, setFunctionalStatusReport] = useState([]);
+    const [functionalStatusLoading, setFunctionalStatusLoading] = useState(false);
+    const [functionalStatusError, setFunctionalStatusError] = useState(null);
     const [filters, setFilters] = useState({});
-    const [showEligibles, setShowEligibles] = useState(false);
-    const [eligibles, setEligibles] = useState([]);
-    const [needsReview, setNeedsReview] = useState([]);
-    const [eligiblesLoading, setEligiblesLoading] = useState(false);
+    const [expandedCell, setExpandedCell] = useState(null);
+    const [cellEmployees, setCellEmployees] = useState([]);
+    const [cellEmployeesLoading, setCellEmployeesLoading] = useState(false);
 
     const canManageCollective = hasRole(['ADMIN', 'MANAGER']);
 
@@ -152,75 +150,34 @@ export default function ReportsPage() {
         load();
     }, [activeEmployee]);
 
-    // Fetch collective summary
-    useEffect(() => {
-        const loadSummary = async () => {
-            setCollectiveLoading(true);
-            try {
-                const res = await apiFetch('http://localhost:5001/api/reports/summary');
-                if (res.ok) {
-                    const data = await res.json();
-                    setSummary(data);
-                } else {
-                    console.error('Failed to fetch reports summary:', res.status);
-                }
-            } catch (error) {
-                console.error('Failed to fetch reports summary:', error);
-            } finally {
-                setCollectiveLoading(false);
-            }
-        };
-        loadSummary();
-    }, []);
-
-    // Fetch filtered employees
+    // Fetch functional status report
     useEffect(() => {
         if (!canManageCollective) return;
-        const loadEmployees = async () => {
-            setCollectiveLoading(true);
+        const loadReport = async () => {
+            setFunctionalStatusLoading(true);
+            setFunctionalStatusError(null);
             try {
                 const query = new URLSearchParams();
-                if (filters.functional_group) query.append('functional_group', filters.functional_group);
                 if (filters.employment_status) query.append('employment_status', filters.employment_status);
-                const url = `/api/reports/employees${query.toString() ? '?' + query.toString() : ''}`;
+                if (filters.governorate) query.append('governorate', filters.governorate);
+                if (filters.to_workplace) query.append('to_workplace', filters.to_workplace);
+                const url = `/api/reports/functional-status${query.toString() ? '?' + query.toString() : ''}`;
                 const res = await apiFetch(url);
                 if (res.ok) {
                     const data = await res.json();
-                    setEmployees(Array.isArray(data) ? data : []);
+                    setFunctionalStatusReport(Array.isArray(data) ? data : []);
                 } else {
-                    console.error('Failed to fetch employees:', res.status);
+                    console.error('Failed to fetch functional status report:', res.status);
                 }
             } catch (error) {
-                console.error('Failed to fetch employees:', error);
+                setFunctionalStatusError('تعذر تحميل تقرير الحالة الوظيفية');
+                console.error('Failed to fetch functional status report:', error);
             } finally {
-                setCollectiveLoading(false);
+                setFunctionalStatusLoading(false);
             }
         };
-        loadEmployees();
+        loadReport();
     }, [filters, canManageCollective]);
-
-    // Fetch upcoming eligibles
-    useEffect(() => {
-        if (!showEligibles || !canManageCollective) return;
-        const loadEligibles = async () => {
-            setEligiblesLoading(true);
-            try {
-                const res = await apiFetch('/api/reports/upcoming-eligibles');
-                if (res.ok) {
-                    const data = await res.json();
-                    setEligibles(Array.isArray(data.eligible) ? data.eligible : []);
-                    setNeedsReview(Array.isArray(data.needsReview) ? data.needsReview : []);
-                } else {
-                    console.error('Failed to fetch upcoming eligibles:', res.status);
-                }
-            } catch (error) {
-                console.error('Failed to fetch upcoming eligibles:', error);
-            } finally {
-                setEligiblesLoading(false);
-            }
-        };
-        loadEligibles();
-    }, [showEligibles, canManageCollective]);
 
     const handleTemplateChange = (key) => {
         setTemplates((prev) => ({ ...prev, activeTemplate: key }));
@@ -246,8 +203,6 @@ export default function ReportsPage() {
     const handleFilterChange = (key, value) => {
         setFilters((prev) => ({ ...prev, [key]: value }));
     };
-
-    const totalEmployees = summary?.stats?.totalEmployees ? Number(summary.stats.totalEmployees) : 0;
 
     const activeTemplateConfig = templates.templates[templates.activeTemplate];
     const activeSections = activeTemplateConfig?.sections || {};
@@ -747,257 +702,215 @@ export default function ReportsPage() {
         );
     };
 
-    // ---------- Collective Report Rendering ----------
-    const renderCollectiveReport = () => {
-        return (
-            <div className={styles.collectiveReport}>
-                <div className={styles.collectiveHeader}>
-                    <h2>التقارير الجماعية - جميع الموظفين</h2>
-                    <p>إحصائيات وتوزيعات القوة البشرية على مستوى المؤسسة</p>
-                </div>
+    // ---------- Functional Status Report Rendering ----------
+    const renderFunctionalStatusReport = () => {
+        // Transform flat data into matrix
+        const statuses = [...new Set(functionalStatusReport.map((r) => r.employment_status).filter(Boolean))];
+        const governorates = [...new Set(functionalStatusReport.map((r) => r.governorate).filter(Boolean))];
 
-                {summary && (
-                    <div className={styles.statsGrid}>
-                        <Card title="إجمالي الموظفين" className={styles.statCard}>
-                            <div className={styles.statValue}>{summary.stats.totalEmployees}</div>
-                            <div className={styles.statLabel}>موظف مسجل</div>
-                        </Card>
-                        <Card title="إجازات سارية اليوم" className={styles.statCard}>
-                            <div className={styles.statValue}>{summary.stats.activeLeaves}</div>
-                            <div className={styles.statLabel}>أفراد في إجازة</div>
-                        </Card>
-                        <Card title="المتميزون (90%+)" className={styles.statCard}>
-                            <div className={styles.statValue}>{summary.stats.highPerformers}</div>
-                            <div className={styles.statLabel}>تقييم ممتاز هذا العام</div>
-                        </Card>
-                    </div>
-                )}
+        const totalEmployees = functionalStatusReport.reduce((sum, r) => sum + Number(r.employee_count || 0), 0);
+
+        const statusCounts = {};
+        functionalStatusReport.forEach((r) => {
+            const key = r.employment_status || 'غير محدد';
+            statusCounts[key] = (statusCounts[key] || 0) + Number(r.employee_count || 0);
+        });
+
+        // Get cell data for expanded view
+        const getCellKey = (status, gov) => `${status}|${gov}`;
+        const isCellExpanded = expandedCell && getCellKey(expandedCell.status, expandedCell.governorate) === expandedCell.key;
+
+        const fetchCellEmployees = async (status, gov) => {
+            setExpandedCell({ status, governorate: gov, key: getCellKey(status, gov) });
+            setCellEmployeesLoading(true);
+            try {
+                const query = new URLSearchParams();
+                if (status) query.append('employment_status', status);
+                if (gov) query.append('governorate', gov);
+                const url = `/api/reports/employees${query.toString() ? '?' + query.toString() : ''}`;
+                const res = await apiFetch(url);
+                if (res.ok) {
+                    const data = await res.json();
+                    setCellEmployees(Array.isArray(data) ? data : []);
+                } else {
+                    setCellEmployees([]);
+                }
+            } catch (error) {
+                setCellEmployees([]);
+                console.error('Failed to fetch cell employees:', error);
+            } finally {
+                setCellEmployeesLoading(false);
+            }
+        };
+
+        if (functionalStatusLoading) {
+            return <div className={styles.loading}>جاري تحميل تقرير الحالة الوظيفية...</div>;
+        }
+
+        if (functionalStatusError) {
+            return <div className={styles.error}>{functionalStatusError}</div>;
+        }
+
+        return (
+            <div className={styles.functionalStatusReport}>
+                <div className={styles.functionalStatusHeader}>
+                    <h2>تقرير الحالة الوظيفية - توزيع الموظفين</h2>
+                    <p>حالات الموظفين الوظيفية مع التوزيع الجغرافي وفق المحافظات والجهات</p>
+                </div>
 
                 <div className={styles.controlsRow}>
                     <EmployeeFilter onFilterChange={handleFilterChange} />
-                    <ExcelExportButton
-                        employees={employees}
-                        filters={filters}
-                        disabled={!canManageCollective || collectiveLoading}
-                    />
-                    <Button
-                        variant="outline"
-                        size="md"
-                        onClick={() => setShowEligibles(!showEligibles)}
-                        disabled={!canManageCollective}
-                    >
-                        👥 الموظفون المؤهلون للترقية قريباً
-                    </Button>
                     <Button
                         variant="secondary"
                         size="md"
                         onClick={() => window.print()}
                         disabled={!canManageCollective}
                     >
-                        📄 طباعة التقرير الجماعي
+                        📄 طباعة تقرير الحالة الوظيفية
                     </Button>
                 </div>
 
-                {summary && summary.distributions && (
-                    <div className={styles.chartsGrid}>
-                        <Card title="توزيع النوع" className={styles.chartCard}>
-                            <div className={styles.visualList}>
-                                {summary.distributions.gender && summary.distributions.gender.length > 0 ? (
-                                    summary.distributions.gender.map((item) => (
-                                        <div key={item.gender} className={styles.visualItem}>
-                                            <div className={styles.label}>{item.gender || 'غير محدد'}</div>
-                                            <div className={styles.barContainer}>
-                                                <div
-                                                    className={styles.bar}
-                                                    style={{
-                                                        width: `${totalEmployees > 0 ? (item.count / totalEmployees) * 100 : 0}%`,
-                                                    }}
-                                                ></div>
-                                            </div>
-                                            <div className={styles.count}>{item.count}</div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p>لا توجد بيانات</p>
-                                )}
-                            </div>
+                {/* Statistical Cards */}
+                <div className={styles.statsGrid}>
+                    <Card title="إجمالي الموظفين" className={styles.statCard}>
+                        <div className={styles.statValue}>{totalEmployees}</div>
+                        <div className={styles.statLabel}>موظف مسجل</div>
+                    </Card>
+                    {Object.entries(statusCounts).map(([status, count]) => (
+                        <Card key={status} title={status} className={styles.statCard}>
+                            <div className={styles.statValue}>{count}</div>
+                            <div className={styles.statLabel}>موظف</div>
                         </Card>
+                    ))}
+                </div>
 
-                        <Card title="توزيع المجموعات الوظيفية" className={styles.chartCard}>
-                            <div className={styles.visualList}>
-                                {summary.distributions.groups && summary.distributions.groups.length > 0 ? (
-                                    summary.distributions.groups.map((item) => (
-                                        <div key={item.functional_group} className={styles.visualItem}>
-                                            <div className={styles.label}>{item.functional_group || 'أخرى'}</div>
-                                            <div className={styles.barContainer}>
-                                                <div
-                                                    className={styles.bar}
-                                                    style={{
-                                                        width: `${totalEmployees > 0 ? (item.count / totalEmployees) * 100 : 0}%`,
-                                                        backgroundColor: '#38bdf8',
-                                                    }}
-                                                ></div>
-                                            </div>
-                                            <div className={styles.count}>{item.count}</div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p>لا توجد بيانات</p>
-                                )}
-                            </div>
-                        </Card>
-
-                        <Card title="توزيع المؤهلات العلمية" className={styles.chartCard}>
-                            <div className={styles.qualGrid}>
-                                {summary.distributions.qualifications && summary.distributions.qualifications.length > 0 ? (
-                                    summary.distributions.qualifications.map((item) => (
-                                        <div key={item.qualification_level} className={styles.qualCard}>
-                                            <div className={styles.qualName}>
-                                                {item.qualification_level || 'غير محدد'}
-                                            </div>
-                                            <div className={styles.qualCount}>{item.count}</div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p style={{ textAlign: 'center', width: '100%' }}>لا توجد بيانات</p>
-                                )}
-                            </div>
-                        </Card>
-                    </div>
-                )}
-
-                <div className={styles.employeesSection}>
-                    <h3 className={styles.sectionTitle}>قائمة الموظفين المصفاة</h3>
-                    <div className={styles.employeesTableWrapper}>
-                        <table className={styles.employeesTable}>
+                {/* Matrix Table: Status × Governorate */}
+                <div className={styles.matrixSection}>
+                    <h3 className={styles.sectionTitle}>توزيع الحالات الوظيفية حسب المحافظة</h3>
+                    <div className={styles.matrixWrapper}>
+                        <table className={styles.matrixTable}>
                             <thead>
                                 <tr>
-                                    <th>رقم الموظف</th>
-                                    <th>الاسم بالكامل</th>
-                                    <th>الرقم القومي</th>
                                     <th>الحالة الوظيفية</th>
-                                    <th>المجموعة الوظيفية</th>
-                                    <th>الدرجة الحالية</th>
-                                    <th>رقم الهاتف</th>
-                                    <th>رقم الملف</th>
+                                    {governorates.map((gov) => (
+                                        <th key={gov}>{gov}</th>
+                                    ))}
+                                    <th>الإجمالي</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {employees.length > 0 ? (
-                                    employees.map((emp) => (
-                                        <tr key={emp.employee_id}>
-                                            <td>{emp.employee_id}</td>
-                                            <td>{emp.full_name || '---'}</td>
-                                            <td>{emp.national_id || '---'}</td>
-                                            <td>{emp.employment_status || '---'}</td>
-                                            <td>{emp.functional_group || '---'}</td>
-                                            <td>{emp.current_grade || '---'}</td>
-                                            <td>{emp.phone_number || '---'}</td>
-                                            <td>{emp.file_reference || '---'}</td>
-                                        </tr>
-                                    ))
+                                {statuses.length > 0 ? (
+                                    statuses.map((status) => {
+                                        const rowCells = governorates.map((gov) => {
+                                            const row = functionalStatusReport.find(
+                                                (r) => r.employment_status === status && r.governorate === gov
+                                            );
+                                            const count = row ? Number(row.employee_count) : 0;
+                                            return (
+                                                <td
+                                                    key={gov}
+                                                    className={styles.matrixCell}
+                                                    onClick={() => fetchCellEmployees(status, gov)}
+                                                >
+                                                    {count}
+                                                </td>
+                                            );
+                                        });
+                                        const rowTotal = functionalStatusReport
+                                            .filter((r) => r.employment_status === status)
+                                            .reduce((sum, r) => sum + Number(r.employee_count || 0), 0);
+                                        return (
+                                            <tr key={status}>
+                                                <td className={styles.matrixStatusCell}>{status}</td>
+                                                {rowCells}
+                                                <td className={styles.matrixTotalCell}>{rowTotal}</td>
+                                            </tr>
+                                        );
+                                    })
                                 ) : (
                                     <tr>
-                                        <td colSpan="8" className={styles.emptyCell}>
-                                            لا توجد موظفين تتوافق مع معايير التصفية المحددة.
+                                        <td colSpan={governorates.length + 2} className={styles.emptyCell}>
+                                            لا توجد بيانات للحالة الوظيفية مع المعايير المحددة.
                                         </td>
                                     </tr>
                                 )}
+                                <tr>
+                                    <td className={styles.matrixStatusCell}>الإجمالي</td>
+                                    {governorates.map((gov) => {
+                                        const colTotal = functionalStatusReport
+                                            .filter((r) => r.governorate === gov)
+                                            .reduce((sum, r) => sum + Number(r.employee_count || 0), 0);
+                                        return <td key={gov} className={styles.matrixTotalCell}>{colTotal}</td>;
+                                    })}
+                                    <td className={styles.matrixTotalCell}>{totalEmployees}</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
-                    {collectiveLoading && <div className={styles.loading}>جاري تحميل قائمة الموظفين...</div>}
                 </div>
 
-                {showEligibles && canManageCollective && (
-                    <section className={styles.eligiblesWidget}>
-                        <div className={styles.eligiblesHeader}>
-                            <h3>الموظفون المؤهلون للترقية خلال 3-6 أشهر قادمة</h3>
-                            {eligiblesLoading && <span className={styles.eligiblesLoading}>جاري التحميل...</span>}
+                {/* Expanded Cell Employees */}
+                {isCellExpanded && (
+                    <div className={styles.cellEmployeesSection}>
+                        <div className={styles.cellEmployeesHeader}>
+                            <h3>الموظفون: {expandedCell.status} - {expandedCell.governorate}</h3>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setExpandedCell(null)}
+                            >
+                                إغلاق
+                            </Button>
                         </div>
-                        <div className={styles.eligiblesGrid}>
-                            <div className={styles.eligiblesPanel}>
-                                <h4>مؤهلون للترقية</h4>
-                                {eligibles.length > 0 ? (
-                                    <table className={styles.eligiblesTable}>
-                                        <thead>
-                                            <tr>
-                                                <th>رقم الموظف</th>
-                                                <th>الاسم</th>
-                                                <th>المجموعة الوظيفية</th>
-                                                <th>الدرجة الحالية</th>
-                                                <th>تاريخ الاستحقاق المقدر</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {eligibles.map((item) => (
-                                                <tr key={item.employee_id}>
-                                                    <td>{item.employee_id}</td>
-                                                    <td>{item.full_name}</td>
-                                                    <td>{item.functional_group || '---'}</td>
-                                                    <td>{item.current_grade || '---'}</td>
-                                                    <td>
-                                                        {item.estimated_eligibility_date
-                                                            ? new Date(item.estimated_eligibility_date).toLocaleDateString('ar-EG')
-                                                            : '---'}
-                                                    </td>
+                        {cellEmployeesLoading ? (
+                            <div className={styles.loading}>جاري تحميل الموظفين...</div>
+                        ) : (
+                            <div className={styles.employeesTableWrapper}>
+                                <table className={styles.employeesTable}>
+                                    <thead>
+                                        <tr>
+                                            <th>رقم الموظف</th>
+                                            <th>الاسم بالكامل</th>
+                                            <th>الرقم القومي</th>
+                                            <th>المحافظة</th>
+                                            <th>الجهة</th>
+                                            <th>رقم الهاتف</th>
+                                            <th>رقم الملف</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {cellEmployees.length > 0 ? (
+                                            cellEmployees.map((emp) => (
+                                                <tr key={emp.employee_id}>
+                                                    <td>{emp.employee_id}</td>
+                                                    <td>{emp.full_name || '---'}</td>
+                                                    <td>{emp.national_id || '---'}</td>
+                                                    <td>{emp.address || '---'}</td>
+                                                    <td>{emp.functional_group || '---'}</td>
+                                                    <td>{emp.phone_number || '---'}</td>
+                                                    <td>{emp.file_reference || '---'}</td>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                ) : (
-                                    <p className={styles.emptyState}>
-                                        لا توجد حالات مؤهلة للترقية خلال الفترة القادمة.
-                                    </p>
-                                )}
-                            </div>
-                            <div className={styles.eligiblesPanel}>
-                                <h4>يتطلب مراجعة</h4>
-                                {needsReview.length > 0 ? (
-                                    <table className={styles.eligiblesTable}>
-                                        <thead>
+                                            ))
+                                        ) : (
                                             <tr>
-                                                <th>رقم الموظف</th>
-                                                <th>الاسم</th>
-                                                <th>المجموعة الوظيفية</th>
-                                                <th>الدرجة الحالية</th>
-                                                <th>السبب</th>
-                                                <th>أسباب المراجعة</th>
+                                                <td colSpan="7" className={styles.emptyCell}>
+                                                    لا توجد موظفين في هذه المجموعة.
+                                                </td>
                                             </tr>
-                                        </thead>
-                                        <tbody>
-                                            {needsReview.map((item) => (
-                                                <tr key={item.employee_id}>
-                                                    <td>{item.employee_id}</td>
-                                                    <td>{item.full_name}</td>
-                                                    <td>{item.functional_group || '---'}</td>
-                                                    <td>{item.current_grade || '---'}</td>
-                                                    <td>{item.reason || '---'}</td>
-                                                    <td>
-                                                        {item.review_reasons && item.review_reasons.length > 0
-                                                            ? item.review_reasons.join(', ')
-                                                            : '---'}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                ) : (
-                                    <p className={styles.emptyState}>
-                                        لا توجد حالات تتطلب مراجعة.
-                                    </p>
-                                )}
+                                        )}
+                                    </tbody>
+                                </table>
                             </div>
-                        </div>
-                    </section>
+                        )}
+                    </div>
                 )}
             </div>
         );
     };
 
-    const isLoading = individualLoading || collectiveLoading || eligiblesLoading;
+    const isLoading = individualLoading || functionalStatusLoading;
 
-    if (isLoading && !masterData && !summary) {
+    if (isLoading && !masterData) {
         return <div className={styles.loading}>جاري تحميل التقارير...</div>;
     }
 
@@ -1055,7 +968,7 @@ export default function ReportsPage() {
 
             {activeTab === 'individual' && renderIndividualReport()}
 
-            {activeTab === 'collective' && canManageCollective && renderCollectiveReport()}
+            {activeTab === 'collective' && canManageCollective && renderFunctionalStatusReport()}
 
             {/* Formal Print Footer (Visible only in print) */}
             <div className={styles.printFooter}>

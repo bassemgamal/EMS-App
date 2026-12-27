@@ -431,6 +431,102 @@
     color: var(--text-muted);
 }
 
+/* ================= FUNCTIONAL STATUS REPORT ================= */
+.functionalStatusReport {
+    margin-bottom: 2rem;
+}
+
+.functionalStatusHeader {
+    margin-bottom: 1.5rem;
+}
+
+.functionalStatusHeader h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin: 0 0 0.5rem 0;
+}
+
+.functionalStatusHeader p {
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.matrixSection {
+    margin-top: 2rem;
+}
+
+.matrixWrapper {
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.matrixTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    min-width: 600px;
+}
+
+.matrixTable th,
+.matrixTable td {
+    border: 1px solid var(--border-color);
+    padding: 0.6rem;
+    text-align: center;
+}
+
+.matrixTable th {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.matrixStatusCell {
+    font-weight: 600;
+    color: var(--text-main);
+    background: var(--bg-main);
+    text-align: right;
+}
+
+.matrixCell {
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.matrixCell:hover {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.matrixTotalCell {
+    font-weight: 700;
+    background: color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.cellEmployeesSection {
+    margin-top: 2rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.cellEmployeesHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    background: var(--bg-main);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.cellEmployeesHeader h3 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin: 0;
+}
+
 /* ================= PRINT STYLES ================= */
 .printHeader,
 .printFooter,
@@ -571,6 +667,27 @@
     .historyTable th,
     .historyTable td {
         padding: 0.4rem;
+    }
+
+    .matrixTable,
+    .matrixTable th,
+    .matrixTable td {
+        font-size: 0.7rem;
+        border: 1px solid #000 !important;
+    }
+
+    .matrixCell {
+        cursor: auto;
+        background: white !important;
+    }
+
+    .matrixCell:hover {
+        background: white !important;
+    }
+
+    .cellEmployeesSection {
+        break-inside: avoid;
+        border: 1px solid #000;
     }
 }
 

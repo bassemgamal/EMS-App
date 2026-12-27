@@ -7,14 +7,14 @@ import styles from './EmployeeHeader.module.css';
 const API = 'http://localhost:5001';
 
 const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
-    const { activeEmployee, leaveSummary } = useEmployee();
-    const [functionalStatus, setFunctionalStatus] = useState(null);
+    const { activeEmployee, setActiveEmployee, leaveSummary } = useEmployee();
     const [statusLoading, setStatusLoading] = useState(false);
     const [workSystem, setWorkSystem] = useState(null);
     const employeeId = activeEmployee?.employee_id;
 
     useEffect(() => {
         if (!employeeId) return;
+        let isCurrentEmployee = true;
         setStatusLoading(true);
         apiFetch(`${API}/api/details/${employeeId}/transfers`)
             .then(res => {
@@ -28,11 +28,20 @@ const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
                     || record.is_executed === true
                     || !['نقل', 'إعارة', 'ندب'].includes(record.transfer_type)
                 );
-                setFunctionalStatus(effectiveRecord?.transfer_type || null);
+                if (isCurrentEmployee) {
+                    setActiveEmployee(previous => previous?.employee_id === employeeId
+                        ? { ...previous, employment_status: effectiveRecord?.transfer_type || null }
+                        : previous);
+                }
             })
-            .catch(() => setFunctionalStatus(null))
-            .finally(() => setStatusLoading(false));
-    }, [employeeId]);
+            .catch(error => console.error('Failed to load employment status:', error))
+            .finally(() => {
+                if (isCurrentEmployee) setStatusLoading(false);
+            });
+        return () => {
+            isCurrentEmployee = false;
+        };
+    }, [employeeId, setActiveEmployee]);
 
     useEffect(() => {
         if (!employeeId) {
@@ -60,7 +69,7 @@ const EmployeeHeader = ({ currentGrade, jobDetailsVersion }) => {
         };
     }, [employeeId, jobDetailsVersion]);
 
-    const statusLabel = statusLoading ? 'جاري التحميل...' : (functionalStatus || activeEmployee?.employment_status || '---');
+    const statusLabel = statusLoading ? 'جاري التحميل...' : (activeEmployee?.employment_status || '---');
 
     const leaveStatus = leaveSummary?.activeLeaveStatus || 'لا يوجد';
     const activeLeaveType = leaveSummary?.activeLeaveType;

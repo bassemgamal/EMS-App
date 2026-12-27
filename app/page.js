@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useEmployee } from '@/context/EmployeeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/utils/api';
@@ -309,7 +310,7 @@ export default function Home() {
         )}
       </Card>
 
-      {showAddModal && (
+      {showAddModal && typeof document !== 'undefined' && createPortal(
         <div className={styles.modalOverlay}>
           <div className={styles.modal}>
             <h2>{editingEmployeeId !== null ? 'تعديل بيانات الموظف' : 'إضافة موظف جديد'}</h2>
@@ -421,7 +422,8 @@ export default function Home() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       <ArchivePanel
         open

@@ -7,17 +7,23 @@ import styles from './EmployeeFilter.module.css';
 export default function EmployeeFilter({ onFilterChange }) {
     const [functionalGroups, setFunctionalGroups] = useState([]);
     const [employmentStatuses, setEmploymentStatuses] = useState([]);
+    const [governorates, setGovernorates] = useState([]);
+    const [workplaces, setWorkplaces] = useState([]);
     const [functionalGroupValue, setFunctionalGroupValue] = useState('');
     const [employmentStatusValue, setEmploymentStatusValue] = useState('');
+    const [governorateValue, setGovernorateValue] = useState('');
+    const [workplaceValue, setWorkplaceValue] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
     const fetchReferenceData = async () => {
         setLoading(true);
         try {
-            const [fgRes, esRes] = await Promise.all([
+            const [fgRes, esRes, govRes, wpRes] = await Promise.all([
                 apiFetch('/api/reference-data/values?category=functional_group'),
                 apiFetch('/api/reference-data/values?category=functional_status'),
+                apiFetch('/api/reference-data/values?category=governorate'),
+                apiFetch('/api/reference-data/values?category=transfer_destination'),
             ]);
             if (fgRes.ok) {
                 const data = await fgRes.json();
@@ -26,6 +32,14 @@ export default function EmployeeFilter({ onFilterChange }) {
             if (esRes.ok) {
                 const data = await esRes.json();
                 setEmploymentStatuses(Array.isArray(data) ? data : []);
+            }
+            if (govRes.ok) {
+                const data = await govRes.json();
+                setGovernorates(Array.isArray(data) ? data : []);
+            }
+            if (wpRes.ok) {
+                const data = await wpRes.json();
+                setWorkplaces(Array.isArray(data) ? data : []);
             }
         } catch (err) {
             setError('تعذر تحميل خيارات التصفية');
@@ -49,6 +63,18 @@ export default function EmployeeFilter({ onFilterChange }) {
         const val = e.target.value;
         setEmploymentStatusValue(val);
         onFilterChange('employment_status', val);
+    };
+
+    const handleGovernorateChange = (e) => {
+        const val = e.target.value;
+        setGovernorateValue(val);
+        onFilterChange('governorate', val);
+    };
+
+    const handleWorkplaceChange = (e) => {
+        const val = e.target.value;
+        setWorkplaceValue(val);
+        onFilterChange('to_workplace', val);
     };
 
     if (loading) {
@@ -78,6 +104,22 @@ export default function EmployeeFilter({ onFilterChange }) {
                     onChange={handleEmploymentStatusChange}
                     options={employmentStatuses}
                     placeholder="جميع الحالات"
+                />
+                <FormField
+                    label="المحافظة"
+                    type="select"
+                    value={governorateValue}
+                    onChange={handleGovernorateChange}
+                    options={governorates}
+                    placeholder="جميع المحافظات"
+                />
+                <FormField
+                    label="الجهة"
+                    type="select"
+                    value={workplaceValue}
+                    onChange={handleWorkplaceChange}
+                    options={workplaces}
+                    placeholder="جميع الجهات"
                 />
             </div>
         </div>

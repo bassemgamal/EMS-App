@@ -225,18 +225,91 @@
     width: 100%;
     overflow-x: auto;
     margin-top: 0.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
 }
 
 .table {
     width: 100%;
-    border-collapse: collapse;
+    min-width: 1120px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .table th,
 .table td {
-    padding: 1rem;
-    text-align: left;
+    padding: 0.75rem;
+    text-align: center;
+    vertical-align: middle;
     border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+}
+
+.table th {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.table tbody tr:hover {
+    background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+}
+
+.tableWithArchive th:nth-child(1),
+.tableWithArchive td:nth-child(1) { width: 6%; }
+.tableWithArchive th:nth-child(2),
+.tableWithArchive td:nth-child(2) { width: 11%; }
+.tableWithArchive th:nth-child(3),
+.tableWithArchive td:nth-child(3),
+.tableWithArchive th:nth-child(4),
+.tableWithArchive td:nth-child(4) { width: 9%; }
+.tableWithArchive th:nth-child(5),
+.tableWithArchive td:nth-child(5) { width: 7%; }
+.tableWithArchive th:nth-child(6),
+.tableWithArchive td:nth-child(6) { width: 9%; }
+.tableWithArchive th:nth-child(7),
+.tableWithArchive td:nth-child(7),
+.tableWithArchive th:nth-child(8),
+.tableWithArchive td:nth-child(8) { width: 8%; }
+.tableWithArchive th:nth-child(9),
+.tableWithArchive td:nth-child(9) { width: 11%; }
+.tableWithArchive th:nth-child(10),
+.tableWithArchive td:nth-child(10) { width: 22%; }
+
+.tableWithoutArchive th:nth-child(1),
+.tableWithoutArchive td:nth-child(1) { width: 7%; }
+.tableWithoutArchive th:nth-child(2),
+.tableWithoutArchive td:nth-child(2) { width: 15%; }
+.tableWithoutArchive th:nth-child(3),
+.tableWithoutArchive td:nth-child(3),
+.tableWithoutArchive th:nth-child(4),
+.tableWithoutArchive td:nth-child(4) { width: 11%; }
+.tableWithoutArchive th:nth-child(5),
+.tableWithoutArchive td:nth-child(5) { width: 9%; }
+.tableWithoutArchive th:nth-child(6),
+.tableWithoutArchive td:nth-child(6) { width: 12%; }
+.tableWithoutArchive th:nth-child(7),
+.tableWithoutArchive td:nth-child(7),
+.tableWithoutArchive th:nth-child(8),
+.tableWithoutArchive td:nth-child(8) { width: 10%; }
+.tableWithoutArchive th:nth-child(9),
+.tableWithoutArchive td:nth-child(9) { width: 15%; }
+
+.table td:nth-child(3),
+.table td:nth-child(4),
+.table td:nth-child(5),
+.table td:nth-child(7) {
+    white-space: nowrap;
 }
 
 .statusBadge {
@@ -317,14 +390,20 @@
 }
 
 .actionsTd {
+    text-align: center;
+}
+
+.actionsWrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: flex-start;
+    justify-content: center;
+    align-items: center;
+    gap: 0.4rem;
 }
 
 .editPanel {
     margin-top: 1rem;
+    scroll-margin-top: 1rem;
     padding: 1.25rem;
     background: var(--bg-card);
     border: 1px solid var(--border-color);
@@ -333,7 +412,7 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    max-width: 800px;
+    max-width: none;
     width: 100%;
 }
 
