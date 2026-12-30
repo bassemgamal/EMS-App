@@ -8,7 +8,7 @@ import cardStyles from '@/components/Card.module.css';
 import Button from '@/components/Button';
 import ReportTemplateSelector from '@/components/ReportTemplateSelector';
 import ReportSectionToggle from '@/components/ReportSectionToggle';
-import EmployeeFilter from '@/components/EmployeeFilter';
+import CollectiveReports from './CollectiveReports';
 import styles from './page.module.css';
 
 const TEMPLATE_STORAGE_KEY = 'report_templates';
@@ -145,15 +145,6 @@ export default function ReportsPage() {
     const [individualError, setIndividualError] = useState(null);
     const [exportError, setExportError] = useState(null);
 
-    // Collective / functional status report state
-    const [functionalStatusReport, setFunctionalStatusReport] = useState([]);
-    const [functionalStatusLoading, setFunctionalStatusLoading] = useState(false);
-    const [functionalStatusError, setFunctionalStatusError] = useState(null);
-    const [filters, setFilters] = useState({});
-    const [expandedCell, setExpandedCell] = useState(null);
-    const [cellEmployees, setCellEmployees] = useState([]);
-    const [cellEmployeesLoading, setCellEmployeesLoading] = useState(false);
-
     const canManageCollective = hasRole(['ADMIN', 'MANAGER']);
 
     // Load templates from localStorage on mount
@@ -193,35 +184,6 @@ export default function ReportsPage() {
         };
         load();
     }, [activeEmployee]);
-
-    // Fetch functional status report
-    useEffect(() => {
-        if (!canManageCollective) return;
-        const loadReport = async () => {
-            setFunctionalStatusLoading(true);
-            setFunctionalStatusError(null);
-            try {
-                const query = new URLSearchParams();
-                if (filters.employment_status) query.append('employment_status', filters.employment_status);
-                if (filters.governorate) query.append('governorate', filters.governorate);
-                if (filters.to_workplace) query.append('to_workplace', filters.to_workplace);
-                const url = `/api/reports/functional-status${query.toString() ? '?' + query.toString() : ''}`;
-                const res = await apiFetch(url);
-                if (res.ok) {
-                    const data = await res.json();
-                    setFunctionalStatusReport(Array.isArray(data) ? data : []);
-                } else {
-                    console.error('Failed to fetch functional status report:', res.status);
-                }
-            } catch (error) {
-                setFunctionalStatusError('تعذر تحميل تقرير الحالة الوظيفية');
-                console.error('Failed to fetch functional status report:', error);
-            } finally {
-                setFunctionalStatusLoading(false);
-            }
-        };
-        loadReport();
-    }, [filters, canManageCollective]);
 
     const handleTemplateChange = (key) => {
         setTemplates((prev) => ({ ...prev, activeTemplate: key }));
@@ -362,10 +324,6 @@ export default function ReportsPage() {
             console.error('Failed to export report to Word:', error);
             setExportError('تعذر تصدير التقرير إلى Word.');
         }
-    };
-
-    const handleFilterChange = (key, value) => {
-        setFilters((prev) => ({ ...prev, [key]: value }));
     };
 
     const activeTemplateConfig = templates.templates[templates.activeTemplate];
@@ -873,213 +831,7 @@ export default function ReportsPage() {
         );
     };
 
-    // ---------- Functional Status Report Rendering ----------
-    const renderFunctionalStatusReport = () => {
-        // Transform flat data into matrix
-        const statuses = [...new Set(functionalStatusReport.map((r) => r.employment_status).filter(Boolean))];
-        const governorates = [...new Set(functionalStatusReport.map((r) => r.governorate).filter(Boolean))];
-
-        const totalEmployees = functionalStatusReport.reduce((sum, r) => sum + Number(r.employee_count || 0), 0);
-
-        const statusCounts = {};
-        functionalStatusReport.forEach((r) => {
-            const key = r.employment_status || 'غير محدد';
-            statusCounts[key] = (statusCounts[key] || 0) + Number(r.employee_count || 0);
-        });
-
-        // Get cell data for expanded view
-        const getCellKey = (status, gov) => `${status}|${gov}`;
-        const isCellExpanded = expandedCell && getCellKey(expandedCell.status, expandedCell.governorate) === expandedCell.key;
-
-        const fetchCellEmployees = async (status, gov) => {
-            setExpandedCell({ status, governorate: gov, key: getCellKey(status, gov) });
-            setCellEmployeesLoading(true);
-            try {
-                const query = new URLSearchParams();
-                if (status) query.append('employment_status', status);
-                if (gov) query.append('governorate', gov);
-                const url = `/api/reports/employees${query.toString() ? '?' + query.toString() : ''}`;
-                const res = await apiFetch(url);
-                if (res.ok) {
-                    const data = await res.json();
-                    setCellEmployees(Array.isArray(data) ? data : []);
-                } else {
-                    setCellEmployees([]);
-                }
-            } catch (error) {
-                setCellEmployees([]);
-                console.error('Failed to fetch cell employees:', error);
-            } finally {
-                setCellEmployeesLoading(false);
-            }
-        };
-
-        if (functionalStatusLoading) {
-            return <div className={styles.loading}>جاري تحميل تقرير الحالة الوظيفية...</div>;
-        }
-
-        if (functionalStatusError) {
-            return <div className={styles.error}>{functionalStatusError}</div>;
-        }
-
-        return (
-            <div className={styles.functionalStatusReport}>
-                <div className={styles.functionalStatusHeader}>
-                    <h2>تقرير الحالة الوظيفية - توزيع الموظفين</h2>
-                    <p>حالات الموظفين الوظيفية مع التوزيع الجغرافي وفق المحافظات والجهات</p>
-                </div>
-
-                <div className={styles.controlsRow}>
-                    <EmployeeFilter onFilterChange={handleFilterChange} />
-                    <Button
-                        variant="secondary"
-                        size="md"
-                        onClick={() => window.print()}
-                        disabled={!canManageCollective}
-                    >
-                        📄 طباعة تقرير الحالة الوظيفية
-                    </Button>
-                </div>
-
-                {/* Statistical Cards */}
-                <div className={styles.statsGrid}>
-                    <Card title="إجمالي الموظفين" className={styles.statCard}>
-                        <div className={styles.statValue}>{totalEmployees}</div>
-                        <div className={styles.statLabel}>موظف مسجل</div>
-                    </Card>
-                    {Object.entries(statusCounts).map(([status, count]) => (
-                        <Card key={status} title={status} className={styles.statCard}>
-                            <div className={styles.statValue}>{count}</div>
-                            <div className={styles.statLabel}>موظف</div>
-                        </Card>
-                    ))}
-                </div>
-
-                {/* Matrix Table: Status × Governorate */}
-                <div className={styles.matrixSection}>
-                    <h3 className={styles.sectionTitle}>توزيع الحالات الوظيفية حسب المحافظة</h3>
-                    <div className={styles.matrixWrapper}>
-                        <table className={styles.matrixTable}>
-                            <thead>
-                                <tr>
-                                    <th>الحالة الوظيفية</th>
-                                    {governorates.map((gov) => (
-                                        <th key={gov}>{gov}</th>
-                                    ))}
-                                    <th>الإجمالي</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {statuses.length > 0 ? (
-                                    statuses.map((status) => {
-                                        const rowCells = governorates.map((gov) => {
-                                            const row = functionalStatusReport.find(
-                                                (r) => r.employment_status === status && r.governorate === gov
-                                            );
-                                            const count = row ? Number(row.employee_count) : 0;
-                                            return (
-                                                <td
-                                                    key={gov}
-                                                    className={styles.matrixCell}
-                                                    onClick={() => fetchCellEmployees(status, gov)}
-                                                >
-                                                    {count}
-                                                </td>
-                                            );
-                                        });
-                                        const rowTotal = functionalStatusReport
-                                            .filter((r) => r.employment_status === status)
-                                            .reduce((sum, r) => sum + Number(r.employee_count || 0), 0);
-                                        return (
-                                            <tr key={status}>
-                                                <td className={styles.matrixStatusCell}>{status}</td>
-                                                {rowCells}
-                                                <td className={styles.matrixTotalCell}>{rowTotal}</td>
-                                            </tr>
-                                        );
-                                    })
-                                ) : (
-                                    <tr>
-                                        <td colSpan={governorates.length + 2} className={styles.emptyCell}>
-                                            لا توجد بيانات للحالة الوظيفية مع المعايير المحددة.
-                                        </td>
-                                    </tr>
-                                )}
-                                <tr>
-                                    <td className={styles.matrixStatusCell}>الإجمالي</td>
-                                    {governorates.map((gov) => {
-                                        const colTotal = functionalStatusReport
-                                            .filter((r) => r.governorate === gov)
-                                            .reduce((sum, r) => sum + Number(r.employee_count || 0), 0);
-                                        return <td key={gov} className={styles.matrixTotalCell}>{colTotal}</td>;
-                                    })}
-                                    <td className={styles.matrixTotalCell}>{totalEmployees}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {/* Expanded Cell Employees */}
-                {isCellExpanded && (
-                    <div className={styles.cellEmployeesSection}>
-                        <div className={styles.cellEmployeesHeader}>
-                            <h3>الموظفون: {expandedCell.status} - {expandedCell.governorate}</h3>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setExpandedCell(null)}
-                            >
-                                إغلاق
-                            </Button>
-                        </div>
-                        {cellEmployeesLoading ? (
-                            <div className={styles.loading}>جاري تحميل الموظفين...</div>
-                        ) : (
-                            <div className={styles.employeesTableWrapper}>
-                                <table className={styles.employeesTable}>
-                                    <thead>
-                                        <tr>
-                                            <th>رقم الموظف</th>
-                                            <th>الاسم بالكامل</th>
-                                            <th>الرقم القومي</th>
-                                            <th>المحافظة</th>
-                                            <th>الجهة</th>
-                                            <th>رقم الهاتف</th>
-                                            <th>رقم الملف</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {cellEmployees.length > 0 ? (
-                                            cellEmployees.map((emp) => (
-                                                <tr key={emp.employee_id}>
-                                                    <td>{emp.employee_id}</td>
-                                                    <td>{emp.full_name || '---'}</td>
-                                                    <td>{emp.national_id || '---'}</td>
-                                                    <td>{emp.address || '---'}</td>
-                                                    <td>{emp.functional_group || '---'}</td>
-                                                    <td>{emp.phone_number || '---'}</td>
-                                                    <td>{emp.file_reference || '---'}</td>
-                                                </tr>
-                                            ))
-                                        ) : (
-                                            <tr>
-                                                <td colSpan="7" className={styles.emptyCell}>
-                                                    لا توجد موظفين في هذه المجموعة.
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                )}
-            </div>
-        );
-    };
-
-    const isLoading = individualLoading || functionalStatusLoading;
+    const isLoading = individualLoading;
 
     if (isLoading && !masterData) {
         return <div className={styles.loading}>جاري تحميل التقارير...</div>;
@@ -1139,7 +891,7 @@ export default function ReportsPage() {
 
             {activeTab === 'individual' && renderIndividualReport()}
 
-            {activeTab === 'collective' && canManageCollective && renderFunctionalStatusReport()}
+            {activeTab === 'collective' && canManageCollective && <CollectiveReports />}
 
             {/* Formal Print Footer (Visible only in print) */}
             <div className={styles.printFooter}>

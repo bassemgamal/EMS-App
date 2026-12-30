@@ -58,7 +58,12 @@ const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-export const createReportExcelBlob = ({ employee, templateLabel, sections }) => {
+export const createReportExcelBlob = ({
+    employee,
+    templateLabel,
+    sections,
+    reportTitle = 'تقرير بيانات الموظف',
+}) => {
     const columnCount = Math.max(7, ...sections.flatMap((section) => section.rows.map((row) => row.length)));
     const rows = [];
     const merges = [];
@@ -80,20 +85,22 @@ export const createReportExcelBlob = ({ employee, templateLabel, sections }) => 
 
     const fullWidthStyle = Array(columnCount).fill(1);
     const firstRow = addRow(['نظام إدارة الموظفين'], fullWidthStyle, 36);
-    const secondRow = addRow(['تقرير بيانات الموظف'], Array(columnCount).fill(2), 28);
+    const secondRow = addRow([reportTitle], Array(columnCount).fill(2), 28);
     addMerge(firstRow, 1, firstRow, columnCount);
     addMerge(secondRow, 1, secondRow, columnCount);
 
-    const employeeRow = addRow(
-        ['اسم الموظف', employee?.full_name || '---', '', '', 'الرقم الوظيفي', employee?.employee_id || '---'],
-        [4, 3, 3, 3, 4, 3],
-        27
-    );
-    addMerge(employeeRow, 2, employeeRow, 4);
-    addMerge(employeeRow, 6, employeeRow, columnCount);
+    if (employee) {
+        const employeeRow = addRow(
+            ['اسم الموظف', employee.full_name || '---', '', '', 'الرقم الوظيفي', employee.employee_id || '---'],
+            [4, 3, 3, 3, 4, 3],
+            27
+        );
+        addMerge(employeeRow, 2, employeeRow, 4);
+        addMerge(employeeRow, 6, employeeRow, columnCount);
+    }
 
     const detailsRow = addRow(
-        ['القالب', templateLabel || '---', '', '', 'تاريخ التصدير', new Date().toLocaleDateString('ar-EG')],
+        [employee ? 'القالب' : 'نوع التقرير', templateLabel || '---', '', '', 'تاريخ التصدير', new Date().toLocaleDateString('ar-EG')],
         [4, 3, 3, 3, 4, 3],
         27
     );
@@ -179,7 +186,7 @@ export const createReportExcelBlob = ({ employee, templateLabel, sections }) => 
     const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
     <bookViews><workbookView activeTab="0"/></bookViews>
-    <sheets><sheet name="تقرير الموظف" sheetId="1" r:id="rId1"/></sheets>
+    <sheets><sheet name="${employee ? 'تقرير الموظف' : 'تقرير جماعي'}" sheetId="1" r:id="rId1"/></sheets>
     <calcPr calcId="191029"/>
 </workbook>`;
     const files = {
