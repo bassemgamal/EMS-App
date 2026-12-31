@@ -121,7 +121,13 @@ export const EmployeeProvider = ({ children }) => {
 
     useEffect(() => {
         const saved = localStorage.getItem('activeEmployee');
-        if (saved) setActiveEmployee(JSON.parse(saved));
+        if (!saved) return;
+        try {
+            setActiveEmployee(JSON.parse(saved));
+        } catch {
+            localStorage.removeItem('activeEmployee');
+            setActiveEmployee(null);
+        }
     }, []);
 
     useEffect(() => {

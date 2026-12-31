@@ -16,7 +16,7 @@ export default function LayoutWrapper({ children }) {
     // Redirect to login if not authenticated
     useEffect(() => {
         if (!loading && !user && pathname !== '/login') {
-            router.push('/login');
+            router.replace('/login');
         }
     }, [user, loading, pathname, router]);
 

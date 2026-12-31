@@ -115,14 +115,6 @@
     align-items: center;
 }
 
-/* Global Hiding Utilities */
-
-
-:global(.no-print-screen) {
-    display: none !important;
-}
-
-
 .clearBtn {
     background: transparent;
     border: none;

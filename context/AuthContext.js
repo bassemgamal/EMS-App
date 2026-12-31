@@ -13,9 +13,21 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         const storedUser = localStorage.getItem('user');
         const storedToken = localStorage.getItem('token');
-        if (storedUser && storedToken) {
+        if (!storedUser || !storedToken) {
+            localStorage.removeItem('user');
+            localStorage.removeItem('token');
+            setLoading(false);
+            return;
+        }
+
+        try {
             setUser(JSON.parse(storedUser));
             setToken(storedToken);
+        } catch {
+            localStorage.removeItem('user');
+            localStorage.removeItem('token');
+            setUser(null);
+            setToken(null);
         }
         setLoading(false);
     }, []);
@@ -38,7 +50,7 @@ export const AuthProvider = ({ children }) => {
             setToken(data.token);
             localStorage.setItem('user', JSON.stringify(data.user));
             localStorage.setItem('token', data.token);
-            router.push('/');
+            router.replace('/');
             return { success: true };
         } catch (error) {
             return { success: false, message: error.message };
