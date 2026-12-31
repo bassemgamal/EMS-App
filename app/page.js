@@ -151,7 +151,8 @@ export default function Home() {
           method: 'DELETE'
         });
         if (res.ok) {
-          fetchEmployees(searchQuery);
+          const data = await res.json().catch(() => ({}));
+          alert(data.request_id ? `تم إرسال طلب الحذف للمراجعة رقم ${data.request_id}` : 'تم إرسال طلب الحذف للمراجعة');
         } else {
           alert('فشل حذف الموظف');
         }
@@ -176,6 +177,7 @@ export default function Home() {
         }
       );
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
         setShowAddModal(false);
         setEditingEmployeeId(null);
         setNewEmployee({
@@ -190,11 +192,9 @@ export default function Home() {
           phone_number: '',
           marital_status: 'أعزب'
         });
-        if (isEditing) {
-          fetchEmployees(searchQuery);
-        } else {
-          fetchEmployees();
-        }
+        alert(data.request_id
+          ? `تم إرسال الطلب للمراجعة رقم ${data.request_id}`
+          : 'تم إرسال الطلب للمراجعة');
       } else {
         const errorData = await res.json();
         alert(errorData.message || (isEditing ? 'فشل تعديل بيانات الموظف' : 'فشل إضافة الموظف'));

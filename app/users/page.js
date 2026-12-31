@@ -14,14 +14,24 @@ const ROLE_LABELS = {
   ADMIN: 'مدير نظام',
   MANAGER: 'مدير',
   VIEWER: 'مشاهد',
-  ARCHIVER: 'موظف أرشيف'
+  ARCHIVER: 'موظف أرشيف',
+  DATA_ENTRY: 'مدخل بيانات',
+  EMPLOYEE_REVIEWER: 'مراجع موظفين',
+  ARCHIVE_REVIEWER: 'مراجع أرشيف',
+  APPROVER: 'مدير موافقات',
+  SYSTEM_SUPERVISOR: 'مشرف نظام'
 };
 
 const ROLE_CLASSES = {
   ADMIN: 'badgeAdmin',
   MANAGER: 'badgeManager',
   VIEWER: 'badgeViewer',
-  ARCHIVER: 'badgeArchiver'
+  ARCHIVER: 'badgeArchiver',
+  DATA_ENTRY: 'badgeArchiver',
+  EMPLOYEE_REVIEWER: 'badgeManager',
+  ARCHIVE_REVIEWER: 'badgeArchiver',
+  APPROVER: 'badgeAdmin',
+  SYSTEM_SUPERVISOR: 'badgeAdmin'
 };
 
 const PASSWORD_MIN_LENGTH = 8;
@@ -30,13 +40,25 @@ const PASSWORD_MAX_BYTES = 72;
 export default function UsersPage() {
   const router = useRouter();
   const { user, hasRole, syncUser } = useAuth();
-  const canManageUsers = hasRole(['ADMIN', 'MANAGER']);
+  const canManageUsers = hasRole(['ADMIN', 'MANAGER', 'SYSTEM_SUPERVISOR']);
   const isAdmin = hasRole(['ADMIN']);
+  const isSystemSupervisor = hasRole(['SYSTEM_SUPERVISOR']);
   const actorId = user ? user.id : null;
 
   const roleOptions = isAdmin
-    ? ['ADMIN', 'MANAGER', 'VIEWER', 'ARCHIVER']
-    : ['MANAGER', 'VIEWER'];
+    ? [
+        'ADMIN', 'SYSTEM_SUPERVISOR', 'MANAGER', 'VIEWER', 'ARCHIVER',
+        'DATA_ENTRY', 'EMPLOYEE_REVIEWER', 'ARCHIVE_REVIEWER', 'APPROVER'
+      ]
+    : isSystemSupervisor
+      ? [
+          'SYSTEM_SUPERVISOR', 'MANAGER', 'VIEWER', 'ARCHIVER',
+          'DATA_ENTRY', 'EMPLOYEE_REVIEWER', 'ARCHIVE_REVIEWER', 'APPROVER'
+        ]
+      : [
+        'MANAGER', 'VIEWER', 'ARCHIVER', 'DATA_ENTRY',
+        'EMPLOYEE_REVIEWER', 'ARCHIVE_REVIEWER', 'APPROVER'
+      ];
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);

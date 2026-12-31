@@ -1,0 +1,137 @@
+.page {
+  direction: rtl;
+  display: grid;
+  gap: 1rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.field input,
+.field select {
+  min-height: 2.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-main);
+  padding: 0.5rem 0.75rem;
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+
+.checkRow input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 52rem;
+  border-collapse: collapse;
+  background: var(--bg-card);
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--border-color);
+  padding: 0.75rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+.completed {
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+}
+
+.running {
+  background: rgba(59, 130, 246, 0.12);
+  color: #1d4ed8;
+}
+
+.failed {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+
+.statusCard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.statusItem {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-main);
+  padding: 0.75rem;
+}
+
+.statusItem strong,
+.statusItem span {
+  display: block;
+}
+
+.statusItem span {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+}
+
+.message {
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.error {
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  background: rgba(239, 68, 68, 0.08);
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .grid,
+  .statusCard {
+    grid-template-columns: 1fr;
+  }
+}

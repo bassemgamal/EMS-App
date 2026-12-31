@@ -1,6 +1,5 @@
 "use client";
 import { useState } from 'react';
-import { useAuth } from '@/context/AuthContext';
 import styles from './login.module.css';
 
 export default function LoginPage() {
@@ -8,18 +7,30 @@ export default function LoginPage() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const { login } = useAuth();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
         setLoading(true);
 
-        const result = await login(username, password);
-        if (!result.success) {
-            setError(result.message || 'خطأ في اسم المستخدم أو كلمة المرور');
+        try {
+            const response = await fetch('http://localhost:5001/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.message || 'خطأ في اسم المستخدم أو كلمة المرور');
+            }
+            localStorage.setItem('user', JSON.stringify(data.user));
+            localStorage.setItem('token', data.token);
+            window.location.replace('/');
+        } catch (loginError) {
+            setError(loginError.message || 'خطأ في اسم المستخدم أو كلمة المرور');
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     return (

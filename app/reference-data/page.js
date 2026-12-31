@@ -56,7 +56,7 @@ const categoryPages = [
 
 export default function ReferenceDataPage() {
     const { hasRole } = useAuth();
-    const canManage = hasRole(['ADMIN', 'MANAGER']);
+    const canManage = hasRole(['ADMIN', 'MANAGER', 'SYSTEM_SUPERVISOR']);
 
     const [categories, setCategories] = useState([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);

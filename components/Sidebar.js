@@ -7,8 +7,10 @@ import styles from './Sidebar.module.css';
 const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
     const pathname = usePathname();
     const { hasRole } = useAuth();
-    const canManageUsers = hasRole(['ADMIN', 'MANAGER']);
+    const canManageUsers = hasRole(['ADMIN', 'MANAGER', 'SYSTEM_SUPERVISOR']);
+    const canViewActivityLog = hasRole(['ADMIN', 'MANAGER']);
     const canArchive = hasRole(['ARCHIVER', 'MANAGER', 'ADMIN']);
+    const canManageBackup = hasRole(['ADMIN']);
 
     const menuItems = [
         { name: 'المعلومات الأساسية', path: '/', icon: '👤' },
@@ -24,7 +26,9 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
         ...(canArchive ? [{ name: 'أرشفة', path: '/archive', icon: '🗄️' }] : []),
         { name: 'التقارير والإحصائيات', path: '/reports', icon: '📊' },
         ...(canManageUsers ? [{ name: 'البيانات المرجعية', path: '/reference-data', icon: '🗂️' }] : []),
-        ...(canManageUsers ? [{ name: 'إدارة المستخدمين', path: '/users', icon: '🔐' }] : [])
+        ...(canManageUsers ? [{ name: 'إدارة المستخدمين', path: '/users', icon: '🔐' }] : []),
+        ...(canViewActivityLog ? [{ name: 'سجل الأنشطة', path: '/activity-log', icon: '🛡️' }] : []),
+        ...(canManageBackup ? [{ name: 'النسخ الاحتياطي', path: '/backup', icon: '💾' }] : [])
     ];
 
     return (

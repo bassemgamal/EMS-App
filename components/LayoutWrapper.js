@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import Sidebar from './Sidebar';
@@ -9,9 +10,19 @@ import MasterFile from './MasterFile';
 export default function LayoutWrapper({ children }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [masterData, setMasterData] = useState(null);
-    const { user, token, loading } = useAuth();
+    const { user, token, loading, hasRole } = useAuth();
     const pathname = usePathname();
     const router = useRouter();
+    const canViewChangeRequests = hasRole([
+        'ADMIN',
+        'MANAGER',
+        'ARCHIVER',
+        'DATA_ENTRY',
+        'EMPLOYEE_REVIEWER',
+        'ARCHIVE_REVIEWER',
+        'APPROVER',
+        'SYSTEM_SUPERVISOR'
+    ]);
 
     // Redirect to login if not authenticated
     useEffect(() => {
@@ -51,6 +62,33 @@ export default function LayoutWrapper({ children }) {
 
     return (
         <div style={{ display: 'flex' }} className={masterData ? 'is-printing-master' : ''}>
+            {canViewChangeRequests && (
+                <Link
+                    href="/change-requests"
+                    title="المراجعة والموافقات"
+                    aria-label="المراجعة والموافقات"
+                    style={{
+                        position: 'fixed',
+                        top: '1rem',
+                        left: '1rem',
+                        zIndex: 10001,
+                        width: '3rem',
+                        height: '3rem',
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: pathname === '/change-requests' ? 'var(--primary)' : 'var(--bg-card)',
+                        color: pathname === '/change-requests' ? 'white' : 'var(--primary)',
+                        border: '1px solid var(--border-color)',
+                        boxShadow: '0 6px 18px var(--shadow-color)',
+                        fontSize: '1.25rem',
+                        textDecoration: 'none'
+                    }}
+                >
+                    ✅
+                </Link>
+            )}
             <Sidebar isCollapsed={isCollapsed} setIsCollapsed={setIsCollapsed} />
             <main id="main-content" style={{
                 marginRight: isCollapsed ? '5rem' : '16.25rem',

@@ -145,7 +145,7 @@ export default function ReportsPage() {
     const [individualError, setIndividualError] = useState(null);
     const [exportError, setExportError] = useState(null);
 
-    const canManageCollective = hasRole(['ADMIN', 'MANAGER']);
+    const canManageCollective = hasRole(['ADMIN', 'MANAGER', 'SYSTEM_SUPERVISOR']);
 
     // Load templates from localStorage on mount
     useEffect(() => {

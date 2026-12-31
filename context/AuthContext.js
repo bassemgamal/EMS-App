@@ -46,11 +46,11 @@ export const AuthProvider = ({ children }) => {
             }
 
             const data = await res.json();
-            setUser(data.user);
-            setToken(data.token);
             localStorage.setItem('user', JSON.stringify(data.user));
             localStorage.setItem('token', data.token);
-            router.replace('/');
+            setUser(data.user);
+            setToken(data.token);
+            window.location.assign('/');
             return { success: true };
         } catch (error) {
             return { success: false, message: error.message };
